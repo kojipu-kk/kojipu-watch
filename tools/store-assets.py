@@ -111,11 +111,25 @@ def log_lines():
         return []
 
 
-async def save_delivered(pg, what, preset):
+# The items that need the weather where the phone is (localWeatherShown in src/pkjs/index.js):
+# a face without any gets no local weather message, so the capture must not wait for one.
+LOCAL_WX = {'weatherIcon', 'weatherCond', 'temperature', 'sun', 'rain', 'hiLo', 'aqi', 'weatherHere'}
+
+
+def shows_local_weather(face):
+    if ((face.get('colors') or {}).get('mode')) == 'temperature':
+        return True
+    kinds = [it if isinstance(it, str) else it.get('type') if isinstance(it, dict) else None   # 'steps' or {'type': ...}
+             for r in face.get('rows') or [] if isinstance(r, dict) for it in r.get('items') or []]
+    return any(k in LOCAL_WX for k in kinds)
+
+
+async def save_delivered(pg, what, preset, local_wx=True):
     """Save into the preset the run started on, then wait until the watch took this face and
     its weather: the page must report it saved, the face message must be followed by the
-    local weather, and no send may fail up to the screenshot (checked again by the caller)."""
-    if (await pg.text_content('#presetName')).strip() != preset:
+    local weather (when the face shows it: local_wx), and no send may fail up to the
+    screenshot (checked again by the caller)."""
+    if await pg.get_attribute('#presetPick', 'data-preset') != preset:   # by id: two presets can share a name
         raise SystemExit('FAIL %s: another preset is active now, so nothing is saved' % what)
     before = len(log_lines())
     await pg.click('#saveBtn')
@@ -136,9 +150,9 @@ async def save_delivered(pg, what, preset):
             face_at = next((i for i, l in enumerate(new) if 'TT: sent BADGE_ICON' in l and 'LAYOUT' in l), None)
         # the face goes out again once its cities' weather is in: wait for that one too
         again = face_at is not None and any('TT: sent BADGE_ICON' in l and 'LAYOUT' in l for l in new[face_at + 1:])
-        if again and st.startswith('Saved') and any('TEMPERATURE' in l for l in new[face_at:]):
+        if again and st.startswith('Saved') and (not local_wx or any('TEMPERATURE' in l for l in new[face_at:])):
             return before
-    raise SystemExit('FAIL %s: no saved face with its city and local weather in the watch log within 40 s' % what)
+    raise SystemExit('FAIL %s: no saved face with its city%s weather in the watch log within 40 s' % (what, ' and local' if local_wx else ''))
 
 
 def no_failed_send(since, what):
@@ -278,15 +292,24 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
         async with async_playwright() as p:
             b = await p.chromium.launch(channel='chrome')   # the installed Google Chrome
             pg, _ = await open_page(b, url)
-            preset = (await pg.text_content('#presetName')).strip()
+            preset = await pg.get_attribute('#presetPick', 'data-preset')   # its id: names can repeat
+            preset_name = (await pg.text_content('#presetName')).strip()
+            if not preset:
+                raise SystemExit('FAIL the settings page does not say which preset is active (an older build?)')
             if os.path.exists(ORIGINAL):   # an earlier run died before it restored: its copy is the real one
-                original = json.load(open(ORIGINAL))
+                kept = json.load(open(ORIGINAL))
+                if not (isinstance(kept, dict) and 'preset' in kept and 'face' in kept):
+                    raise SystemExit('FAIL %s is from an older run and does not say which preset it is: restore it by hand (Import, then Save, and check it saved), then delete it' % os.path.relpath(ORIGINAL, REPO))
+                if kept['preset'] != preset:   # it goes back into the preset it came from, never another
+                    was = kept.get('name', kept['preset'])
+                    raise SystemExit('FAIL %s holds preset "%s", but "%s" is active: switch to "%s" on the settings page, then run again' % (os.path.relpath(ORIGINAL, REPO), was, preset_name, was))
+                original = kept['face']
                 log('an earlier run left %s: restoring from it at the end' % os.path.relpath(ORIGINAL, REPO))
             else:
                 await pg.click('#exportBtn')
                 await pg.wait_for_selector('.sheet textarea')
                 original = json.loads(await pg.input_value('.sheet textarea'))
-                json.dump(original, open(ORIGINAL, 'w'))
+                json.dump({'preset': preset, 'name': preset_name, 'face': original}, open(ORIGINAL, 'w'))
             await pg.close()
             await asyncio.sleep(2)   # the log stream is up
             try:
@@ -294,7 +317,7 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
                     face = dict({'badge': {'icon': '', 'text': ''}}, **(f if f is not None else everyday(watch_tz)), version=1)
                     pg, errs = await open_page(b, url)
                     await import_face(pg, face, name)
-                    since = await save_delivered(pg, name, preset)
+                    since = await save_delivered(pg, name, preset, shows_local_weather(face))
                     await pg.close()
                     if errs:
                         raise SystemExit('FAIL %s: page errors %s' % (name, errs))
@@ -315,7 +338,7 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
             finally:   # the preset as it was, also after a failure
                 pg, _ = await open_page(b, url)
                 log('restored the preset:', await import_face(pg, original, 'the original preset'))
-                await save_delivered(pg, 'the original preset', preset)
+                await save_delivered(pg, 'the original preset', preset, shows_local_weather(original))
                 os.remove(ORIGINAL)   # restored: nothing left to recover
                 await b.close()
     finally:

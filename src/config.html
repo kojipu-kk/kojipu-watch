@@ -52,6 +52,9 @@
   p.credit a { color: inherit; }
   p.links { text-align: center; color: var(--dim); font-size: 13px; margin: 18px 0 0; }
   p.links a { color: inherit; }
+  .licence { font-size: 13px; line-height: 1.45; }
+  .licence h4 { font-size: 13px; margin: 14px 0 4px; }
+  .licence p { margin: 0 0 8px; }
   .info { margin-top: 18px; display: grid; gap: 10px; }
   .ib { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--tint); }
   .ib b { display: block; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
@@ -432,7 +435,7 @@
       </div>
     </section>
   </div>
-  <p class="links"><a id="srcLink" href="https://github.com/kojipu-kk/kojipu-watch" target="_blank" rel="noopener" data-t="sourceCode">Source code on GitHub</a> · <a id="privacyLink" href="https://github.com/kojipu-kk/kojipu-watch/blob/main/PRIVACY.md" target="_blank" rel="noopener" data-t="privacy">Privacy</a></p>
+  <p class="links"><a id="srcLink" href="https://github.com/kojipu-kk/kojipu-watch" target="_blank" rel="noopener" data-t="sourceCode">Source code on GitHub</a> · <a id="privacyLink" href="https://github.com/kojipu-kk/kojipu-watch/blob/main/PRIVACY.md" target="_blank" rel="noopener" data-t="privacy">Privacy</a> · <a id="oflLink" href="#" data-t="fontLicence">Font licence</a></p>
 </main>
 
 <div class="bar">
@@ -530,7 +533,7 @@
       calBuzz: 'Meeting buzzes', calSource: 'Calendar', calSources: { auto: 'My server', phone: 'This phone', server: 'My server' },
       textLabel: 'Text', textHint: "Up to 24 characters. Letters, digits, spaces and plain punctuation such as ! ? . , - all work. Accented letters, curly quotes and other scripts are left out. Longer text uses a smaller font.",
       stBluetooth: 'Bluetooth lost', stDnd: 'Do Not Disturb', stCharging: 'Charging',
-      sourceCode: 'Source code on GitHub', privacy: 'Privacy',
+      sourceCode: 'Source code on GitHub', privacy: 'Privacy', fontLicence: 'Font licence',
       refreshWx: 'Weather updates', wxCredit: 'Weather data by', aqiCredit: 'Air quality data from', refreshCal: 'Calendar updates', refreshHr: 'Heart rate measured',
       refreshWxOpts: function (n) { return 'Every ' + n + ' min'; }, refreshHrOpts: function (n) { return n ? (n === 1 ? 'Every minute' : 'Every ' + n + ' min') : 'The watch\'s own (about 10 min)'; },
       helpTitle: { about: "About", data: "Data", battery: "Battery" },
@@ -680,7 +683,7 @@
       calBuzz: '予定の振動', calSource: 'カレンダー', calSources: { auto: '自分のサーバー', phone: 'このスマートフォン', server: '自分のサーバー' },
       textLabel: 'テキスト', textHint: "24文字まで。半角の英数字、スペース、記号（! ? . , - など）が使えます。アクセント付きの文字、全角の記号、他の文字体系は省かれます。長い文字は小さいフォントになります。",
       stBluetooth: 'Bluetooth 切断', stDnd: 'おやすみモード', stCharging: '充電中',
-      sourceCode: 'GitHub のソースコード', privacy: 'プライバシー',
+      sourceCode: 'GitHub のソースコード', privacy: 'プライバシー', fontLicence: 'フォントのライセンス',
       refreshWx: '天気の更新', wxCredit: '気象データ提供:', aqiCredit: '大気質データ提供:', refreshCal: 'カレンダーの更新', refreshHr: '心拍数の測定',
       refreshWxOpts: function (n) { return n + ' 分ごと'; }, refreshHrOpts: function (n) { return n ? (n === 1 ? '1 分ごと' : n + ' 分ごと') : 'ウォッチの標準（約 10 分）'; },
       helpTitle: { about: "説明", data: "データ", battery: "バッテリー" },
@@ -1854,7 +1857,7 @@
     head.appendChild(el('h3', '', title));
     sheet.appendChild(head); sheet.appendChild(body); sheet.appendChild(msg); sheet.appendChild(foot);
     // Everything beneath is out of reach (keyboard too) while the sheet is open.
-    var under = [$('app'), document.querySelector('.bar'), document.querySelector('header')]
+    var under = [$('app'), document.querySelector('.bar'), document.querySelector('header'), document.querySelector('p.links')]
       .concat(Array.prototype.slice.call(document.querySelectorAll('.sheet')))
       .filter(function (x) { return x && !x.inert; });
     under.forEach(function (x) { x.inert = true; });
@@ -2076,7 +2079,7 @@
     [rect, sw, ne, zoom, attr, note].forEach(function (x) { map.appendChild(x); });
     bar.appendChild(cancel); bar.appendChild(coords); bar.appendChild(done);
     sheet.appendChild(top); sheet.appendChild(map); sheet.appendChild(bar);
-    var under = [$('app'), document.querySelector('.bar'), document.querySelector('header')]
+    var under = [$('app'), document.querySelector('.bar'), document.querySelector('header'), document.querySelector('p.links')]
       .concat(Array.prototype.slice.call(document.querySelectorAll('.sheet')))
       .filter(function (x) { return x && !x.inert; });
     under.forEach(function (x) { x.inert = true; });
@@ -2611,6 +2614,7 @@
     $('presetPick').setAttribute('aria-label', t('presetActive') + ': ' + activeName());
     var list = info.presets || [];
     $('presetName').textContent = activeName();
+    $('presetPick').dataset.preset = info.active;   // the active preset's id (names can repeat), for tools/store-assets.py
     var ro = !!info.readOnly;
     $('presetPick').disabled = ro;
     $('presetNew').disabled = ro || list.length >= (info.maxPresets || 10);
@@ -2871,6 +2875,19 @@
     box.focus();
   };
   $('saveBtn').onclick = save;
+  // the font's licence, which the app must carry with the font (SIL OFL 1.1, in the page from fonts/OFL.txt)
+  $('oflLink').onclick = function (e) {
+    e.preventDefault();
+    var box = el('div', 'licence');
+    // the file's hard line breaks reflow to the phone's width: one paragraph per block, a line
+    // in capitals on its own (PREAMBLE, DEFINITIONS, ...) as its heading
+    $('oflText').textContent.split(/\n\s*\n/).forEach(function (block) {
+      var lines = block.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l && !/^-+$/.test(l); });
+      if (lines.length > 1 && !/[a-z]/.test(lines[0])) box.appendChild(el('h4', '', lines.shift()));
+      if (lines.length) box.appendChild(el(!/[a-z]/.test(lines.join('')) ? 'h4' : 'p', '', lines.join(' ')));
+    });
+    openSheet(t('fontLicence')).body.appendChild(box);
+  };
   $('resetBtn').onclick = reset;
 
   // Language: ?lang= (screenshots), else the last choice on this phone, else the phone's language.
@@ -2914,5 +2931,101 @@
   setTimeout(function () { if (!info) { loadKey = 'noWatch'; $('loading').textContent = t('noWatch'); } }, 8000);
 })();
 </script>
+<!-- OFL START (tools/embed-fonts.py) -->
+<script type="text/plain" id="oflText">
+Copyright (c) 2026 KOJIPU K.K., with Reserved Font Name "Kojipu Watchface".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+</script>
+<!-- OFL END -->
 </body>
 </html>

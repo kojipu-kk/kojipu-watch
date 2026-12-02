@@ -51,7 +51,13 @@ made by `python3 tools/fontc.py map` (with Pillow installed).
 - A countdown, a badge with your own text, and more
 - A layout of up to eight rows you arrange yourself, in your own colours
 
-Everything is set on the settings page in the Pebble app, in English or Japanese.
+Everything is set on the settings page in the Pebble app, in English or Japanese. It previews
+the face as you go, and every row opens its own settings.
+
+<table align="center"><tr>
+<td align="center"><img src="docs/images/settings-main.png" width="300" alt="The settings page: a live preview, presets and colours"><br><sub>The settings page: a live preview, presets and colours</sub></td>
+<td align="center"><img src="docs/images/settings-row.png" width="300" alt="A time row: its code, city, time zone and weather"><br><sub>A time row: its code, city, time zone and weather</sub></td>
+</tr></table>
 
 The Next meeting row reads the phone's calendar. A build of your own can read it from your
 own server instead: see [Your own calendar server](docs/calendar-server.md).

@@ -50,7 +50,13 @@ Kojipu Watch は、もともと個人用に作られたウォッチフェイス�
 - カウントダウン、好きな文字を入れられるバッジなど
 - 最大 8 行のレイアウトを自由に配置し、色も自由に選べます
 
-すべての設定は Pebble アプリの設定画面から、英語または日本語で行えます。
+すべての設定は Pebble アプリの設定画面から、英語または日本語で行えます。変更はその場で
+プレビューされ、行ごとに設定を開けます。
+
+<table align="center"><tr>
+<td align="center"><img src="docs/images/settings-main.png" width="300" alt="設定画面: ライブプレビュー、プリセット、色"><br><sub>設定画面: ライブプレビュー、プリセット、色</sub></td>
+<td align="center"><img src="docs/images/settings-row.png" width="300" alt="時刻の行: コード、都市、タイムゾーン、天気"><br><sub>時刻の行: コード、都市、タイムゾーン、天気</sub></td>
+</tr></table>
 
 「次の予定」の行はスマートフォンのカレンダーを読み込みます。自分でビルドする場合は、自分の
 サーバーから読み込むこともできます。[独自のカレンダーサーバー](docs/calendar-server.ja.md)をご覧ください。
