@@ -32,6 +32,14 @@ Kojipu Watch は、もともと個人用に作られたウォッチフェイス�
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-05.png" width="200" alt="Racing red"><br><sub>Racing red</sub></td><td align="center"><img src="store/screenshots/emery-06.png" width="200" alt="Sunset"><br><sub>Sunset</sub></td><td align="center"><img src="store/screenshots/emery-07.png" width="200" alt="Ocean"><br><sub>Ocean</sub></td></tr></table>
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-08.png" width="200" alt="Paper"><br><sub>Paper</sub></td><td align="center"><img src="store/screenshots/emery-09.png" width="200" alt="Trail"><br><sub>Trail</sub></td><td align="center"><img src="store/screenshots/emery-10.png" width="200" alt="Ice"><br><sub>Ice</sub></td></tr></table>
 
+## フォント
+
+4 つのサイズのすべての文字と、すべてのアイコンです。文字では 1 マスがウォッチの 1 ピクセル、
+赤い線がベースラインです。アイコンはウォッチ上ではその 2 倍の大きさで描かれます。マップは
+`python3 tools/fontc.py map`(Pillow が必要)で作ります。
+
+<p align="center"><a href="docs/images/font-map.png"><img src="docs/images/font-map.png" width="900" alt="Kojipu Watchface フォントのすべての文字とアイコン"></a></p>
+
 ## 表示内容
 
 - 大きくも小さくもできる時刻と、日付・曜日
@@ -75,7 +83,7 @@ pebble install --emulator emery
 | `tools/dev-screens.sh` | 「次の予定」の各状態のスクリーンショット(表示の確認用) |
 | `tools/release.sh` | バージョンを上げ、フォントを確認し、一からビルドして、バージョンの変更をコミットします |
 | `tools/store-assets.sh` | エミュレータから `store/` のアプリストア用スクリーンショット、GIF、バナーを作ります |
-| `tools/fontc.py`、`tools/embed-fonts.py`、`tools/glyph-editor.py` | フォントのコンパイラ、設定画面用のコピー、エディタ |
+| `tools/fontc.py`、`tools/embed-fonts.py`、`tools/glyph-editor.py` | フォントのコンパイラ(`map` でフォントマップを描きます)、設定画面用のコピー、エディタ |
 
 シェルスクリプトは Linux 用です。`pebble` が `PATH` にあるか、`private/env.sh` で設定してください。
 
@@ -108,7 +116,7 @@ pebble install --emulator emery
 | `tools/` | ビルド、エミュレータ、リリース、ストア用のスクリプトと、フォントのツール |
 | `private.example/` | 自分用のビルドのひな形(無視される `private/` にコピーして使います) |
 | `test/` | スマートフォン側のテスト |
-| `docs/` | 独自のカレンダーサーバーなどのガイド |
+| `docs/` | 独自のカレンダーサーバーなどのガイドと、README の画像 |
 | `store/` | アプリストア用のスクリーンショット、GIF、バナー |
 
 ## フォントの編集
@@ -118,6 +126,8 @@ pebble install --emulator emery
 ```sh
 python3 tools/glyph-editor.py
 ```
+
+<p align="center"><img src="docs/images/glyph-editor.png" width="900" alt="グリフエディタ: フォントマップ、文字のピクセルグリッド、プレビュー"></p>
 
 http://127.0.0.1:8642/ を開き、サイズまたはアイコンを選んでフォントマップの文字をクリックし、
 ピクセルのグリッドをクリックまたはドラッグして描きます。右側のパネルで 1:1 と 1:2 の

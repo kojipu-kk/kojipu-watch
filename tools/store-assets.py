@@ -276,7 +276,7 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
     frames = []
     try:
         async with async_playwright() as p:
-            b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+            b = await p.chromium.launch(channel='chrome')   # the installed Google Chrome
             pg, _ = await open_page(b, url)
             preset = (await pg.text_content('#presetName')).strip()
             if os.path.exists(ORIGINAL):   # an earlier run died before it restored: its copy is the real one

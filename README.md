@@ -33,6 +33,14 @@ Ten of the faces you can make, each with its own layout, cities and colours.
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-05.png" width="200" alt="Racing red"><br><sub>Racing red</sub></td><td align="center"><img src="store/screenshots/emery-06.png" width="200" alt="Sunset"><br><sub>Sunset</sub></td><td align="center"><img src="store/screenshots/emery-07.png" width="200" alt="Ocean"><br><sub>Ocean</sub></td></tr></table>
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-08.png" width="200" alt="Paper"><br><sub>Paper</sub></td><td align="center"><img src="store/screenshots/emery-09.png" width="200" alt="Trail"><br><sub>Trail</sub></td><td align="center"><img src="store/screenshots/emery-10.png" width="200" alt="Ice"><br><sub>Ice</sub></td></tr></table>
 
+## The font
+
+Every glyph in all four sizes, and every icon. In the letters one square is one watch pixel and
+the red line is the baseline; the icons are drawn at twice that size on the watch. The map is
+made by `python3 tools/fontc.py map` (with Pillow installed).
+
+<p align="center"><a href="docs/images/font-map.png"><img src="docs/images/font-map.png" width="900" alt="The Kojipu Watchface font: every glyph and icon"></a></p>
+
 ## What it shows
 
 - The time, large or small, with the date and day of the week
@@ -76,7 +84,7 @@ which needs Python 3.12 with `fonttools` and `freetype-py`. After a font change,
 | `tools/dev-screens.sh` | Screenshots of each Next meeting state, for checking the face |
 | `tools/release.sh` | Bumps the version, checks the fonts, builds from scratch and commits the bump |
 | `tools/store-assets.sh` | The appstore screenshots, GIFs and banner in `store/`, from the emulator |
-| `tools/fontc.py`, `tools/embed-fonts.py`, `tools/glyph-editor.py` | The font: compiler, settings-page copy, editor |
+| `tools/fontc.py`, `tools/embed-fonts.py`, `tools/glyph-editor.py` | The font: compiler (`map` draws the font map), settings-page copy, editor |
 
 The shell scripts are written for Linux, with `pebble` on the `PATH` (or set up in `private/env.sh`).
 
@@ -109,7 +117,7 @@ the `.pbw` where your phone picks it up.
 | `tools/` | The build, emulator, release and store scripts, and the font tools |
 | `private.example/` | The start of your own build (copied to the ignored `private/`) |
 | `test/` | Tests for the phone side |
-| `docs/` | Guides, such as your own calendar server |
+| `docs/` | Guides, such as your own calendar server, and the README's images |
 | `store/` | The appstore screenshots, GIFs and banner |
 
 ## Editing the font
@@ -120,7 +128,10 @@ Every glyph and icon is a pixel grid in `fonts/`. To change one, start the glyph
 python3 tools/glyph-editor.py
 ```
 
-and open http://127.0.0.1:8642/ . Pick a size or the icons, click a glyph in the font map
+and open http://127.0.0.1:8642/ .
+
+<p align="center"><img src="docs/images/glyph-editor.png" width="900" alt="The glyph editor: the font map, a glyph's pixel grid and its previews"></p>
+ Pick a size or the icons, click a glyph in the font map
 and click or drag on its pixel grid; the side panel previews it at 1:1 and 1:2, alone and
 in a line of sample text. Save writes the glyph back to `fonts/`, and **Build fonts**
 compiles the fonts and updates the settings page (the same as the two commands above).

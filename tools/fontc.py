@@ -16,7 +16,7 @@ Commands:
              font generator (the exact path `pebble build` uses) and fail on any pixel
              that differs
     check    like build, but write nothing; exit 1 if the committed outputs are stale
-    map      render temp/fonts/tt-font-map.png (all glyphs + icons) for review
+    map      render docs/images/font-map.png (all glyphs + icons; needs pillow), shown in the README
 
 Run:
     uv run --no-project --python 3.12 --with fonttools --with freetype-py tools/fontc.py build
@@ -424,7 +424,7 @@ def render_map():
             iname, rows, x, yy = item
             d.text((x, yy - 16), iname, fill="#888", font=lab)
             cell(x, yy, 10, len(rows[0]), len(rows), {(c, r) for r, l in enumerate(rows) for c, v in enumerate(l) if v == "#"})
-    out = os.path.join(REPO, "temp", "fonts", "tt-font-map.png"); os.makedirs(os.path.dirname(out), exist_ok=True)
+    out = os.path.join(REPO, "docs", "images", "font-map.png"); os.makedirs(os.path.dirname(out), exist_ok=True)   # shown in the README
     img.save(out); print("wrote", os.path.relpath(out, REPO))
 
 
