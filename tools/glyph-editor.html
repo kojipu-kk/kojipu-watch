@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glyph Editor</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --panel: #ffffff; --text: #16161a; --dim: #6b6b74; --line: #d9d9d3;
+    --cell: #ffffff; --on: #16161a; --guide: rgba(225, 29, 42, .10); --adv: #e11d2a; --accent: #e11d2a;
+    --sel: #e11d2a; --tile: #fafaf7; --dirty: #f59e0b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101012; --panel: #1a1a1e; --text: #ececf0; --dim: #9a9aa4; --line: #2e2e34;
+      --cell: #141417; --on: #ececf0; --guide: rgba(255, 80, 90, .14); --adv: #ff4b57; --accent: #ff4b57;
+      --sel: #ff4b57; --tile: #141417; --dirty: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 15px; letter-spacing: .08em; margin: 0; }
+  h1 span { color: var(--accent); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { background: none; border: 0; color: var(--dim); padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .lang button.on { background: var(--text); color: var(--bg); }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button, .btn { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn:hover { border-color: var(--dim); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .grow { flex: 1; }
+  #status { color: var(--dim); font-size: 13px; }
+  #status.err { color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.3fr) 280px; gap: 12px; padding: 12px 16px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 10px; font-weight: 600; }
+  #map { display: flex; flex-wrap: wrap; gap: 6px; max-height: calc(100vh - 140px); overflow: auto; }
+  .tile { background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 40px; }
+  .tile:hover { border-color: var(--dim); }
+  .tile.sel { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); }
+  .tile.dirty .lab::after { content: ' *'; color: var(--dirty); }
+  .tile canvas { image-rendering: pixelated; }
+  .grp { flex-basis: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); margin: 8px 0 0; }
+  .grp:first-child { margin-top: 0; }
+  .grp b { color: var(--text); font-weight: 600; }
+  .lab { font-size: 10px; color: var(--dim); font-family: ui-monospace, monospace; white-space: nowrap; }
+  .editbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .editbar .name { font-family: ui-monospace, monospace; font-size: 13px; margin-right: 6px; }
+  .num { font-family: ui-monospace, monospace; min-width: 2.5em; text-align: center; display: inline-block; }
+  #gridWrap { overflow: auto; max-height: calc(100vh - 230px); }
+  body.busy #grid, body.busy .editbar, body.busy #map, body.busy #newRow { pointer-events: none; opacity: .6; }
+  #grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); width: max-content; user-select: none; touch-action: none; }
+  .c { width: var(--cs); height: var(--cs); background: var(--cell); }
+  .c.on { background: var(--on); }
+  .c.off { background: repeating-linear-gradient(45deg, var(--cell) 0 3px, var(--line) 3px 5px); cursor: not-allowed; }
+  .c.advl { box-shadow: inset 2px 0 0 var(--adv); }
+  .hint { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
+  .pv { background: #000; border-radius: 8px; padding: 10px; margin-bottom: 10px; overflow: auto; }
+  .pvs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .pvs .pv { flex: 1; margin-bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #pvText .pv { margin-bottom: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .pv canvas { image-rendering: pixelated; display: block; }
+  .pvlab { font-size: 11px; color: var(--dim); margin: 0 0 4px; }
+  input[type=text] { width: 100%; background: var(--cell); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+  label.chk { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0 10px; }
+  pre#buildOut { background: var(--cell); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 8px 0 0; }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KOJIPU <span>GLYPHS</span></h1>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en">EN</button>
+    <button type="button" data-lang="ja">日本語</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="grow"></div>
+  <span id="status"></span>
+  <button class="btn" id="saveAllBtn" type="button" disabled></button>
+  <button class="btn" id="buildBtn" type="button" title="tools/fontc.py build, then tools/embed-fonts.py" data-t="build">Build fonts</button>
+</header>
+<main>
+  <section>
+    <h2 id="mapTitle">Font map</h2>
+    <div class="row" id="newRow">
+      <input type="text" id="newChar" maxlength="2" data-ph="addPh" style="width: 140px">
+      <button class="btn" id="newBtn" type="button" data-t="add">Add</button>
+    </div>
+    <div id="map"></div>
+  </section>
+  <section>
+    <h2 data-t="pixels">Pixels</h2>
+    <div class="editbar">
+      <span class="name" id="gName">–</span>
+      <span id="advCtl"><span data-t="advance">advance</span> <button class="btn" id="advMinus" type="button">−</button> <span class="num" id="advNum">–</span> <button class="btn" id="advPlus" type="button">+</button></span>
+    </div>
+    <div class="editbar">
+      <button class="btn" id="shL" type="button" data-title="left">←</button>
+      <button class="btn" id="shR" type="button" data-title="right">→</button>
+      <button class="btn" id="shU" type="button" data-title="up">↑</button>
+      <button class="btn" id="shD" type="button" data-title="down">↓</button>
+      <button class="btn" id="undoBtn" type="button" title="Ctrl+Z" data-t="undo">Undo</button>
+      <button class="btn" id="redoBtn" type="button" title="Ctrl+Shift+Z" data-t="redo">Redo</button>
+      <button class="btn" id="clearBtn" type="button" data-t="clear">Clear</button>
+      <button class="btn" id="revertBtn" type="button" data-t="revert">Revert</button>
+      <div class="grow"></div>
+      <button class="btn primary" id="saveBtn" type="button" title="Ctrl+S" data-t="save">Save</button>
+    </div>
+    <div id="gridWrap"><div id="grid"></div></div>
+    <p class="hint" id="gridHint"></p>
+  </section>
+  <section>
+    <h2 data-t="preview">Preview</h2>
+    <p class="pvlab" data-t="pvGlyph">This glyph, 1:1 and 1:2</p>
+    <div class="pvs" id="pvGlyph"></div>
+    <p class="pvlab" data-t="pvText">Sample text, 1:1 and 1:2 (unsaved edits included)</p>
+    <input type="text" id="sample" value="">
+    <div style="height:8px"></div>
+    <div id="pvText"></div>
+    <h2 style="margin-top:14px" data-t="buildTitle">Build</h2>
+    <p class="hint" style="margin-top:0" data-t="buildHint">Saving writes fonts/*.txt. Build compiles the fonts and checks every glyph through the Pebble SDK.</p>
+    <pre id="buildOut" hidden></pre>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = null;            // server state: { fonts: [...], icons: {...} }
+  var tab = null;          // 'f:<size>' or 'icons'
+  var cur = null;          // the open glyph: { key, kind, ... , on: Set('x,y'), adv }
+  var edits = {};          // key -> unsaved { on: Set, adv }
+  var undo = [], redo = [];
+  var SAMPLE = { 14: 'Hello 12:34', 19: 'Rain 18° 07:45', 24: 'MON 12 DEC 85%', 48: '12:34' };
+
+  // ---- strings: English and Japanese, switched like the settings page ----
+  var T = {
+    en: {
+      title: ['KOJIPU', 'GLYPHS'], loading: 'Loading…', ready: 'Ready', build: 'Build fonts', saveAll: 'Save all', saveAllN: 'Save all ({n})',
+      addPh: 'Add a character…', add: 'Add', pixels: 'Pixels', advance: 'advance', undo: 'Undo', redo: 'Redo', clear: 'Clear',
+      revert: 'Revert', save: 'Save', preview: 'Preview', pvGlyph: 'This glyph, 1:1 and 1:2',
+      pvText: 'Sample text, 1:1 and 1:2 (unsaved edits included)', buildTitle: 'Build',
+      buildHint: 'Saving writes fonts/*.txt. Build compiles the fonts and checks every glyph through the Pebble SDK.',
+      left: 'Move left', right: 'Move right', up: 'Move up', down: 'Move down',
+      icons: 'Icons', fontMap: 'Font map · {size} px · {n} glyphs', iconRule: '{w}×{h} fixed grid, drawn at 2x',
+      rows: 'rows {a}–{b} ({h} px high)', digitsWide: ', all {w} px wide', widthFree: ', width free',
+      groups: { digits: 'Digits', upper: 'Capitals', lower: 'Small letters', punct: 'Punctuation and symbols', other: 'Other' },
+      digitLock: 'Digits are monospaced: all {w} px wide',
+      digitFixed: 'This digit was {was} px wide: set to {w} px like the other digits (not saved yet)',
+      stray: '{n} pixel(s) are outside the limits (hatched): erase them before saving',
+      hintGlyph: 'Click or drag to draw; drag from a lit pixel to erase. Pixels stay inside rows {a}–{b} (the digit height) and left of the red line (the advance).',
+      hintDigit: ' Digits are monospaced, all {w} px wide.',
+      hintIcon: 'Click or drag to draw; drag from a lit pixel to erase. The watch draws icons at 2x.',
+      lastColumn: 'Clear the last column first: pixels stay inside the advance', noMove: 'Cannot move further: a pixel would leave the grid',
+      saving: 'Saving…', saved: 'Saved {name}. Build the fonts to use it.', notSaved: 'Not saved: {e}',
+      savingN: 'Saving {n} glyph(s)…', savedN: 'Saved {n} glyph(s). Build the fonts to use them.',
+      savedStop: 'Saved {n} glyph(s), then stopped: {e}', savedSome: 'Saved {n} of {total}, then stopped at {e}',
+      noStore: 'This browser cannot keep unsaved glyphs: save them before closing the page',
+      have: '{cp} is already in this font', privateUse: 'Private-use code points belong to the icons',
+      newGlyph: 'New glyph {cp}: draw it, then Save', building: 'Building…', buildingDirty: 'Building… ({n} unsaved glyph(s) are not included)',
+      built: 'Fonts built', buildFailed: 'Build failed: see the output', buildError: 'Build failed: {e}',
+      restored: 'Restored {n} unsaved glyph(s) from this browser (marked *)', restoredStale: '; {n} of them changed on disk since: check before saving',
+      loadFailed: 'Cannot load the fonts: {e}', otherTab: 'Not saved: {name} was changed in another tab: reload this page',
+      stale: 'Not saved: {file} changed on disk since the page loaded it: reload the page', unreadable: 'Saved, but a font source does not read: {detail}',
+      restoredBoth: 'Restored {n} unsaved glyph(s) from this browser (marked *); {s} of them changed on disk since: check before saving',
+      missing: 'Not saved: {name} is not in these files'
+    },
+    ja: {
+      title: ['小路ぷ', 'グリフ'], loading: '読み込み中…', ready: '準備完了', build: 'フォントをビルド', saveAll: 'すべて保存', saveAllN: 'すべて保存 ({n})',
+      addPh: '文字を追加…', add: '追加', pixels: 'ピクセル', advance: '送り幅', undo: '元に戻す', redo: 'やり直す', clear: '消去',
+      revert: '保存時に戻す', save: '保存', preview: 'プレビュー', pvGlyph: 'この文字(1:1 と 1:2)',
+      pvText: 'サンプル文字列(1:1 と 1:2、未保存の変更を含む)', buildTitle: 'ビルド',
+      buildHint: '保存すると fonts/*.txt に書き込みます。ビルドはフォントをコンパイルし、すべての文字を Pebble SDK で確認します。',
+      left: '左へ移動', right: '右へ移動', up: '上へ移動', down: '下へ移動',
+      icons: 'アイコン', fontMap: 'フォントマップ · {size} px · {n} 文字', iconRule: '{w}×{h} の固定グリッド、2 倍で表示',
+      rows: '{a}–{b} 行(高さ {h} px)', digitsWide: '、すべて幅 {w} px', widthFree: '、幅は自由',
+      groups: { digits: '数字', upper: '大文字', lower: '小文字', punct: '記号・句読点', other: 'その他' },
+      digitLock: '数字は等幅です: すべて幅 {w} px',
+      digitFixed: 'この数字は幅 {was} px でした。ほかの数字と同じ {w} px にしました(未保存)',
+      stray: '{n} 個のピクセルが範囲外です(斜線部分)。保存する前に消してください',
+      hintGlyph: 'クリックまたはドラッグで描きます。点灯したピクセルからドラッグすると消えます。ピクセルは {a}–{b} 行(数字の高さ)と赤い線(送り幅)の左側に収まります。',
+      hintDigit: '数字は等幅で、すべて幅 {w} px です。',
+      hintIcon: 'クリックまたはドラッグで描きます。点灯したピクセルからドラッグすると消えます。ウォッチではアイコンを 2 倍で表示します。',
+      lastColumn: '先にいちばん右の列を消してください。ピクセルは送り幅の内側に収まります', noMove: 'これ以上動かせません。ピクセルがグリッドの外に出ます',
+      saving: '保存中…', saved: '{name} を保存しました。使うにはフォントをビルドしてください。', notSaved: '保存できませんでした: {e}',
+      savingN: '{n} 文字を保存中…', savedN: '{n} 文字を保存しました。使うにはフォントをビルドしてください。',
+      savedStop: '{n} 文字を保存して停止しました: {e}', savedSome: '{total} 文字中 {n} 文字を保存し、次で停止しました: {e}',
+      noStore: 'このブラウザでは未保存の文字を保持できません。ページを閉じる前に保存してください',
+      have: '{cp} はこのフォントにすでにあります', privateUse: '私用領域のコードポイントはアイコン用です',
+      newGlyph: '新しい文字 {cp}: 描いてから保存してください', building: 'ビルド中…', buildingDirty: 'ビルド中…(未保存の {n} 文字は含まれません)',
+      built: 'フォントをビルドしました', buildFailed: 'ビルドに失敗しました。出力を確認してください', buildError: 'ビルドに失敗しました: {e}',
+      restored: 'このブラウザから未保存の {n} 文字を復元しました(* 印)', restoredStale: '。そのうち {n} 文字はディスク上で変更されています。保存前に確認してください',
+      loadFailed: 'フォントを読み込めません: {e}', otherTab: '保存できませんでした: {name} は別のタブで変更されています。このページを再読み込みしてください',
+      stale: '保存できませんでした: {file} はページを開いた後にディスク上で変更されています。ページを再読み込みしてください', unreadable: '保存しましたが、フォントのソースを読み込めません: {detail}',
+      restoredBoth: 'このブラウザから未保存の {n} 文字を復元しました(* 印)。そのうち {s} 文字はディスク上で変更されています。保存前に確認してください',
+      missing: '保存できませんでした: {name} はこれらのファイルにありません'
+    }
+  };
+  var LANG_KEY = 'kojipu-glyph-editor-lang', lang = 'en';
+  try { lang = localStorage.getItem(LANG_KEY) || ''; } catch (err) { lang = ''; }
+  if (!T[lang]) lang = /^ja\b/.test(navigator.language || '') ? 'ja' : 'en';
+  function t(k, v) {
+    var str = T[lang][k] !== undefined ? T[lang][k] : T.en[k];
+    if (typeof str !== 'string') return str;
+    return str.replace(/\{(\w+)\}/g, function (m, n) { return v && v[n] !== undefined ? v[n] : m; });
+  }
+  function key(x, y) { return x + ',' + y; }
+  var lastSay = null;   // the last message, so a language switch can say it again
+  function status(msg, err) { lastSay = null; var s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+  function say(k, v, err) { status(t(k, v), err); lastSay = [k, v, err]; }
+  function coded(code, vars) { var e = new Error(t(code, vars)); e.code = code; e.vars = vars; return e; }
+  function sayError(prefix, e, v) {   // a coded error is said in the page's language, now and after a switch
+    if (e.code) say(e.code, e.vars, true);
+    else { v = v || {}; v.e = e.message; say(prefix, v, true); }
+  }
+  function api(path, body) {
+    return fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Glyph-Editor': '1' }, body: JSON.stringify(body) } : {})
+      .then(function (r) { return r.json().then(function (j) {
+        if (!r.ok) { var err = new Error(j.error || r.status); if (j.code) { err.code = j.code; err.vars = { file: j.file }; } throw err; }
+        return j;
+      }); });
+  }
+  function fontOf(size) { return S.fonts.filter(function (f) { return f.size === size; })[0]; }
+  function hex(cp) { return 'U+' + ('0000' + cp.toString(16).toUpperCase()).slice(-4); }
+  function label(g) { return g.token === 'space' ? 'space' : g.token; }
+
+  // ---- data for one glyph or icon, with unsaved edits ----
+  function glyphData(f, g) {
+    var k = 'f' + f.size + ':' + g.cp, e = edits[k];
+    if (e) return { on: e.on, adv: e.adv };
+    var on = new Set(g.pixels.map(function (p) { return key(p[0], p[1]); }));
+    return { on: on, adv: g.adv };
+  }
+  function iconData(set, ic) {
+    var k = 'i:' + ic.name, e = edits[k];
+    if (e) return { on: e.on, adv: set.w };
+    var on = new Set();
+    ic.rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] === '#') on.add(key(x, y)); });
+    return { on: on, adv: set.w };
+  }
+  function bounds(on) {
+    var mx = -1, my = -1;
+    on.forEach(function (k) { var p = k.split(','); mx = Math.max(mx, +p[0]); my = Math.max(my, +p[1]); });
+    return { mx: mx, my: my };
+  }
+
+  // ---- drawing helpers ----
+  // The three ways the face shows text: white and grey on black, black on white
+  // (Pebble's own white, light grey and black).
+  var LOOKS = [{ bg: '#000000', fg: '#FFFFFF' }, { bg: '#000000', fg: '#AAAAAA' }, { bg: '#FFFFFF', fg: '#000000' }];
+  function previews(box, w, h, draw) {   // each look at 1:1 and 1:2
+    var scroll = Array.prototype.map.call(box.children, function (p) { return p.scrollLeft; });   // kept while editing
+    box.innerHTML = '';
+    LOOKS.forEach(function (look) {
+      var p = document.createElement('div'); p.className = 'pv'; p.style.background = look.bg;
+      if (look.bg === '#FFFFFF') p.style.boxShadow = 'inset 0 0 0 1px var(--line)';
+      [1, 2].forEach(function (sc) { var cv = document.createElement('canvas'); paint(cv, w, h, sc, draw, look.fg); p.appendChild(cv); });
+      box.appendChild(p);
+    });
+    Array.prototype.forEach.call(box.children, function (p, i) { p.scrollLeft = scroll[i] || 0; });
+  }
+  function paint(cv, w, h, scale, draw, fg) {
+    cv.width = Math.max(1, w * scale); cv.height = Math.max(1, h * scale);
+    var c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.fillStyle = fg;
+    draw(function (x, y) { c.fillRect(x * scale, y * scale, scale, scale); });
+  }
+  function tileColour() { return getComputedStyle(document.documentElement).getPropertyValue('--on').trim(); }
+
+  // ---- tabs and map ----
+  function renderTabs() {
+    var tb = $('tabs'); tb.innerHTML = '';
+    S.fonts.forEach(function (f) { addTab(tb, 'f:' + f.size, f.size + ' px'); });
+    addTab(tb, 'icons', t('icons'));
+  }
+  function addTab(tb, id, text) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+    b.className = tab === id ? 'on' : '';
+    b.onclick = function () { if (tab !== id && !busy) { tab = id; renderTabs(); renderMap(); openSame(); } };
+    tb.appendChild(b);
+  }
+  function renderMap() {
+    var m = $('map'); m.innerHTML = '';
+    var colour = tileColour();
+    $('newRow').hidden = tab === 'icons';
+    if (tab === 'icons') {
+      $('mapTitle').textContent = t('icons');
+      S.icons.sets.forEach(function (set) {
+        m.appendChild(groupHead(set.name, t('iconRule', { w: set.w, h: set.h })));
+        set.icons.forEach(function (ic) { m.appendChild(tile('i:' + ic.name, set.name + '/' + ic.name, iconData(set, ic), set.w, set.h, 3, colour, function () { openIcon(set, ic); })); });
+      });
+      return;
+    }
+    var f = fontOf(+tab.slice(2));
+    $('mapTitle').textContent = t('fontMap', { size: f.size, n: f.glyphs.length });
+    var sc = f.size >= 48 ? 1 : 2, rows = t('rows', { a: f.box[0], b: f.box[1], h: f.box[1] - f.box[0] + 1 });
+    S.groups.forEach(function (gr) {
+      var list = f.glyphs.filter(function (g) { return g.group === gr[0]; });
+      if (!list.length) return;
+      m.appendChild(groupHead(t('groups')[gr[0]] || gr[1], rows + (gr[0] === 'digits' && f.digitAdv ? t('digitsWide', { w: f.digitAdv }) : t('widthFree'))));
+      list.forEach(function (g) {
+        var d = glyphData(f, g);
+        m.appendChild(tile('f' + f.size + ':' + g.cp, label(g) + ' ' + hex(g.cp).slice(2), d, Math.max(d.adv, bounds(d.on).mx + 1), f.size, sc, colour, function () { wantCp = g.cp; openGlyph(f, g); }));
+      });
+    });
+  }
+  function groupHead(name, rule) {
+    var h = document.createElement('div'); h.className = 'grp';
+    var b = document.createElement('b'); b.textContent = name;
+    h.appendChild(b); h.appendChild(document.createTextNode(' · ' + rule));
+    return h;
+  }
+  // Where a pixel may go: inside the box rows and the advance (icons: their fixed grid).
+  function drawable(x, y) {
+    if (cur.kind === 'icon') return true;
+    return y >= cur.box[0] && y <= cur.box[1] && x >= 0 && x < cur.adv;
+  }
+  function isDigit() { return cur.kind === 'glyph' && cur.glyph.group === 'digits' && cur.font.digitAdv; }
+  function tile(k, text, d, w, h, sc, colour, onclick) {
+    var el = document.createElement('div');
+    el.className = 'tile' + (cur && cur.key === k ? ' sel' : '') + (edits[k] ? ' dirty' : '');
+    el.dataset.key = k;
+    var cv = document.createElement('canvas');
+    cv.width = w * sc; cv.height = h * sc;
+    var c = cv.getContext('2d'); c.fillStyle = colour;
+    d.on.forEach(function (kk) { var p = kk.split(','); c.fillRect(p[0] * sc, p[1] * sc, sc, sc); });
+    var lab = document.createElement('div'); lab.className = 'lab'; lab.textContent = text;
+    el.appendChild(cv); el.appendChild(lab);
+    el.onclick = function () { if (leaveOK()) onclick(); };
+    return el;
+  }
+  function refreshTile() {
+    if (!cur) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.tile'), function (tl) {
+      tl.classList.toggle('sel', tl.dataset.key === cur.key);
+      tl.classList.toggle('dirty', !!edits[tl.dataset.key]);
+    });
+  }
+  function leaveOK() { return true; }   // edits stay in memory per glyph until saved or reverted
+
+  // ---- the open glyph ----
+  // A new size opens the same character, so its sizes compare at a glance; else the map's first glyph.
+  var wantCp = null;   // the character last picked: kept through sizes that lack it (48 px has digits only)
+  function openSame() {
+    var cp = wantCp;
+    var f = tab === 'icons' ? null : fontOf(+tab.slice(2));
+    var g = f && cp !== null && f.glyphs.filter(function (x) { return x.cp === cp; })[0];
+    if (!g) return openFirst();
+    openGlyph(f, g);
+    var tl = document.querySelector('.tile[data-key="' + cur.key + '"]');
+    if (tl) tl.scrollIntoView({ block: 'nearest' });
+  }
+  function openFirst() {
+    if (tab === 'icons') { var s0 = S.icons.sets[0]; if (s0 && s0.icons[0]) openIcon(s0, s0.icons[0]); return; }
+    var f = fontOf(+tab.slice(2)), order = S.groups.map(function (gr) { return gr[0]; });
+    var first = f.glyphs.filter(function (g) { return g.token !== 'space'; })
+      .sort(function (a, b) { return order.indexOf(a.group) - order.indexOf(b.group); })[0];   // the map's first tile
+    if (first || f.glyphs[0]) openGlyph(f, first || f.glyphs[0]);
+  }
+  function openGlyph(f, g) {
+    var d = glyphData(f, g);
+    cur = { key: 'f' + f.size + ':' + g.cp, kind: 'glyph', font: f, glyph: g, on: new Set(d.on), adv: d.adv, h: f.size, box: f.box };
+    undo = []; redo = [];
+    $('gName').textContent = hex(g.cp) + ' ' + label(g) + ' · ' + f.file;
+    $('advCtl').hidden = false;
+    $('advMinus').disabled = $('advPlus').disabled = !!isDigit();
+    $('advCtl').title = isDigit() ? t('digitLock', { w: f.digitAdv }) : '';
+    if (!$('sample').dataset.user) $('sample').value = SAMPLE[f.size] || 'Hello';
+    var stray = Array.from(cur.on).filter(function (k) { var p = k.split(','); return !drawable(+p[0], +p[1]); }).length;
+    if (isDigit() && cur.adv !== f.digitAdv) {
+      cur.adv = f.digitAdv; changed(false);
+      say('digitFixed', { was: d.adv, w: f.digitAdv }, true);
+    } else if (stray) say('stray', { n: stray }, true);
+    hint();
+    showAll();
+  }
+  function openIcon(set, ic) {
+    var d = iconData(set, ic);
+    cur = { key: 'i:' + ic.name, kind: 'icon', set: set, icon: ic, on: new Set(d.on), adv: set.w, h: set.h };
+    undo = []; redo = [];
+    $('gName').textContent = set.name + ' / ' + ic.name + ' · ' + set.w + 'x' + set.h + ' · icons.txt';
+    $('advCtl').hidden = true;
+    hint();
+    showAll();
+  }
+  function hint() {
+    if (!cur) return;
+    $('gridHint').textContent = cur.kind === 'icon' ? t('hintIcon') :
+      t('hintGlyph', { a: cur.box[0], b: cur.box[1] }) + (isDigit() ? t('hintDigit', { w: cur.font.digitAdv }) : '');
+  }
+  function gridW() {
+    if (cur.kind === 'icon') return cur.set.w;
+    return Math.max(cur.adv, bounds(cur.on).mx + 1) + 2;
+  }
+  function showAll() { renderGrid(); renderPreview(); refreshTile(); $('advNum').textContent = cur.adv; buttons(); }
+  function buttons() {
+    var dirty = !!edits[cur.key];
+    $('saveBtn').disabled = !dirty; $('revertBtn').disabled = !dirty;
+    $('undoBtn').disabled = !undo.length; $('redoBtn').disabled = !redo.length;
+    var n = Object.keys(edits).length;
+    if (busy) { $('saveBtn').disabled = true; $('revertBtn').disabled = true; }
+    $('saveAllBtn').disabled = !n || busy; $('saveAllBtn').textContent = n ? t('saveAllN', { n: n }) : t('saveAll');
+  }
+
+  // ---- the pixel grid ----
+  var dragMode = null;
+  function renderGrid() {
+    var w = gridW(), h = cur.h, grid = $('grid');
+    var cs = Math.max(10, Math.min(28, Math.floor(560 / Math.max(w, h))));
+    grid.style.setProperty('--cs', cs + 'px');
+    grid.style.gridTemplateColumns = 'repeat(' + w + ', ' + cs + 'px)';
+    grid.innerHTML = '';
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var c = document.createElement('div');
+      var cls = 'c';
+      if (cur.on.has(key(x, y))) cls += ' on';
+      if (cur.kind === 'glyph' && x === cur.adv) cls += ' advl';
+      if (!drawable(x, y)) cls += ' off';
+      c.className = cls; c.dataset.x = x; c.dataset.y = y;
+      grid.appendChild(c);
+    }
+  }
+  function cellAt(e) {
+    var el = document.elementFromPoint(e.clientX, e.clientY);
+    return el && el.parentNode === $('grid') ? el : null;
+  }
+  function setCell(el, on) {
+    var k = key(+el.dataset.x, +el.dataset.y);
+    if (on && !drawable(+el.dataset.x, +el.dataset.y)) return false;   // a stray pixel can only be erased
+    if (on === cur.on.has(k)) return false;
+    if (on) cur.on.add(k); else cur.on.delete(k);
+    el.classList.toggle('on', on);
+    return true;
+  }
+  $('grid').addEventListener('pointerdown', function (e) {
+    var el = cellAt(e);
+    if (!el || (!drawable(+el.dataset.x, +el.dataset.y) && !cur.on.has(key(+el.dataset.x, +el.dataset.y)))) return;
+    e.preventDefault();
+    snapshot();
+    dragMode = !cur.on.has(key(+el.dataset.x, +el.dataset.y));
+    setCell(el, dragMode); changed(false);
+    $('grid').setPointerCapture(e.pointerId);
+  });
+  $('grid').addEventListener('pointermove', function (e) {
+    if (dragMode === null) return;
+    var el = cellAt(e); if (el && setCell(el, dragMode)) changed(false);
+  });
+  function endDrag() { if (dragMode !== null) { dragMode = null; changed(true); } }
+  $('grid').addEventListener('pointerup', endDrag);
+  $('grid').addEventListener('pointercancel', endDrag);
+
+  function snapshot() { undo.push({ on: new Set(cur.on), adv: cur.adv }); if (undo.length > 200) undo.shift(); redo = []; }
+  function same(a, b) { if (a.size !== b.size) return false; var ok = true; a.forEach(function (k) { if (!b.has(k)) ok = false; }); return ok; }
+  function original() { return cur.kind === 'icon' ? iconOrig() : glyphOrig(); }
+  function glyphOrig() { return { on: new Set(cur.glyph.pixels.map(function (p) { return key(p[0], p[1]); })), adv: cur.glyph.adv }; }
+  function iconOrig() { var on = new Set(); cur.icon.rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] === '#') on.add(key(x, y)); }); return { on: on, adv: cur.set.w }; }
+  function changed(full) {
+    var o = original();
+    var isNewGlyph = cur.kind === 'glyph' && cur.glyph.isNew;
+    if (same(o.on, cur.on) && o.adv === cur.adv && !isNewGlyph) delete edits[cur.key];   // a new glyph stays a draft until saved
+    else {
+      var was = edits[cur.key], fresh = isNewGlyph;
+      edits[cur.key] = { on: new Set(cur.on), adv: cur.adv, sha: was ? was.sha : baseSha(),
+                         base: was ? was.base : fresh ? 'new' : sigFor(cur.key, o.on, o.adv, S),
+                         isNew: was ? was.isNew : fresh ? { token: cur.glyph.token, group: cur.glyph.group, adv: cur.glyph.adv } : null };
+    }
+    persistKey(cur.key);
+    if (full) { renderGrid(); renderMapTileOnly(); }
+    renderPreview(); refreshTile(); buttons(); $('advNum').textContent = cur.adv;
+  }
+  function renderMapTileOnly() {   // redraw only the open glyph's tile
+    var tl = document.querySelector('.tile[data-key="' + cur.key + '"]'); if (!tl) return;
+    var cv = tl.querySelector('canvas'), sc = cur.kind === 'icon' ? 3 : (cur.h >= 48 ? 1 : 2);
+    var w = cur.kind === 'icon' ? cur.set.w : Math.max(cur.adv, bounds(cur.on).mx + 1);
+    cv.width = w * sc; cv.height = cur.h * sc;
+    var c = cv.getContext('2d'); c.fillStyle = tileColour();
+    cur.on.forEach(function (k) { var p = k.split(','); c.fillRect(p[0] * sc, p[1] * sc, sc, sc); });
+  }
+  function shaOf(st, k) {
+    if (k.charAt(0) === 'i') return st.icons.sha;
+    var f = st.fonts.filter(function (x) { return x.size === +k.slice(1).split(':')[0]; })[0];
+    return f ? f.sha : null;
+  }
+  function baseSha() { return cur.kind === 'icon' ? S.icons.sha : cur.font.sha; }   // the file this draft started from
+  function restore(st) { cur.on = new Set(st.on); cur.adv = st.adv; changed(true); }
+  $('undoBtn').onclick = function () { if (!undo.length) return; redo.push({ on: new Set(cur.on), adv: cur.adv }); restore(undo.pop()); };
+  $('redoBtn').onclick = function () { if (!redo.length) return; undo.push({ on: new Set(cur.on), adv: cur.adv }); restore(redo.pop()); };
+  $('clearBtn').onclick = function () { if (!cur.on.size) return; snapshot(); cur.on = new Set(); changed(true); };
+  $('revertBtn').onclick = function () { snapshot(); var o = original(); cur.on = o.on; cur.adv = o.adv; changed(true); };
+  $('advMinus').onclick = function () {
+    if (isDigit() || cur.adv <= 1) return;
+    if (bounds(cur.on).mx >= cur.adv - 1) return say('lastColumn', null, true);
+    snapshot(); cur.adv--; changed(true);
+  };
+  $('advPlus').onclick = function () { if (!isDigit() && cur.adv < 64) { snapshot(); cur.adv++; changed(true); } };
+  function shift(dx, dy) {
+    var next = new Set(), ok = true;
+    cur.on.forEach(function (k) {
+      var p = k.split(','), x = +p[0] + dx, y = +p[1] + dy;
+      if (x < 0 || y < 0 || x >= gridW() || y >= cur.h || !drawable(x, y)) ok = false; else next.add(key(x, y));
+    });
+    if (!ok) return say('noMove', null, true);
+    snapshot(); cur.on = next; changed(true);
+  }
+  $('shL').onclick = function () { shift(-1, 0); };
+  $('shR').onclick = function () { shift(1, 0); };
+  $('shU').onclick = function () { shift(0, -1); };
+  $('shD').onclick = function () { shift(0, 1); };
+
+  // ---- previews ----
+  function renderPreview() {
+    var w = cur.kind === 'icon' ? cur.set.w : Math.max(cur.adv, bounds(cur.on).mx + 1);
+    var pad = 2;
+    previews($('pvGlyph'), w + pad * 2, cur.h + pad * 2, function (px) {
+      cur.on.forEach(function (k) { var p = k.split(','); px(+p[0] + pad, +p[1] + pad); });
+    });
+    var textOK = cur.kind === 'glyph';
+    $('sample').disabled = !textOK; $('pvText').style.opacity = textOK ? 1 : .35;
+    if (!textOK) return;
+    var f = cur.font, map = {};
+    f.glyphs.forEach(function (g) { map[g.cp] = g; });
+    var chars = Array.from($('sample').value), x = pad, runs = [];
+    chars.forEach(function (ch) {
+      var cp = ch.codePointAt(0), g = map[cp], d;
+      if (cp === cur.glyph.cp) d = { on: cur.on, adv: cur.adv };
+      else if (g) d = glyphData(f, g);
+      else d = { on: notdef(f.size), adv: 4 };
+      runs.push({ x: x, on: d.on }); x += d.adv;
+    });
+    var tw = Math.max(x + pad, 8);
+    previews($('pvText'), tw, f.size + pad * 2, function (px) {
+      runs.forEach(function (r) { r.on.forEach(function (k) { var p = k.split(','); px(+p[0] + r.x, +p[1] + pad); }); });
+    });
+  }
+  function notdef(size) {   // the hollow box the watch draws for a missing character (fontc.py)
+    var on = new Set();
+    for (var x = 0; x < 3; x++) for (var y = size - 10; y < size; y++) if (x !== 1 || y === size - 10 || y === size - 1) on.add(key(x, y));
+    return on;
+  }
+  $('sample').oninput = function () { $('sample').dataset.user = '1'; renderPreview(); };
+
+  // ---- save, add, build ----
+  // The save request for one draft, from the draft itself (not the open glyph).
+  function bodyFor(k) {
+    var e = edits[k];
+    if (k.charAt(0) === 'i') {
+      var name = k.slice(2), set = iconSet(name, S);
+      if (!set) return null;
+      var rows = [];
+      for (var y = 0; y < set.h; y++) { var r = ''; for (var x = 0; x < set.w; x++) r += e.on.has(key(x, y)) ? '#' : '.'; rows.push(r); }
+      return { kind: 'icon', sha: e.sha, set: set.name, name: name, rows: rows };
+    }
+    var p = k.slice(1).split(':'), f = fontOf(+p[0]);
+    var g = f && f.glyphs.filter(function (x) { return x.cp === +p[1]; })[0];
+    if (!g) return null;
+    var body = { kind: 'glyph', file: f.file, sha: e.sha, cp: g.cp, adv: e.adv,
+                 pixels: Array.from(e.on).map(function (q) { return q.split(',').map(Number); }) };
+    if (g.isNew) body.token = g.token;
+    return body;
+  }
+  function nameOf(k) {
+    if (k.charAt(0) === 'i') return k.slice(2);
+    var p = k.slice(1).split(':');
+    return hex(+p[1]) + ' ' + String.fromCodePoint(+p[1]) + ' (' + p[0] + ' px)';
+  }
+  // Save one draft; resolves with the new state once its bookkeeping is done (no redraw).
+  // A warning means the glyph was written but the files could not be re-read: it counts as saved.
+  var warning = null;
+  function saveKey(k) {
+    var body = bodyFor(k), sent = edits[k], kept = stored(k);
+    if (!body) return Promise.reject(coded('missing', { name: nameOf(k) }));
+    if (kept && sig(new Set(kept.on), kept.adv) !== sig(sent.on, sent.adv))   // another tab holds a newer copy
+      return Promise.reject(coded('otherTab', { name: nameOf(k) }));
+    return api('/api/save', body).then(function (st) {
+      if (edits[k] === sent) delete edits[k];          // edited again meanwhile: that draft stays,
+      else if (edits[k] && !st.warning) { edits[k].sha = shaOf(st, k); edits[k].base = sigFor(k, sent.on, sent.adv, st); edits[k].isNew = null; }   // based on what was just saved
+      persistKey(k);
+      if (st.warning) { warning = st; return null; }
+      S = st;
+      rebase();                                        // the other drafts follow the file's new version
+      return st;
+    });
+  }
+  // While a save runs, nothing else edits or saves: the open glyph and the drafts stay in step.
+  var busy = false;
+  function setBusy(on) {
+    busy = on;
+    document.body.classList.toggle('busy', on);
+    if (cur) buttons();
+  }
+  function redraw() { var k = cur && cur.key; renderTabs(); renderMap(); if (k) reopen(k); }
+  function save() {
+    if (busy || !cur || !edits[cur.key]) return;
+    var k = cur.key;
+    warning = null; setBusy(true);
+    say('saving');
+    saveKey(k).then(function () {
+      setBusy(false); redraw();
+      if (warning) say('unreadable', { detail: warning.detail || warning.warning }, true); else say('saved', { name: nameOf(k) });
+    }).catch(function (e) { setBusy(false); sayError('notSaved', e); });   // nothing changed: undo history stays
+  }
+  function saveAll() {
+    if (busy) return;
+    var keys = Object.keys(edits).filter(function (k) { return bodyFor(k); });   // drafts for glyphs in these files
+    if (!keys.length) return;
+    var done = 0;
+    warning = null; setBusy(true);
+    say('savingN', { n: keys.length });
+    keys.reduce(function (p, k) {
+      return p.then(function () {
+        if (!edits[k] || warning) return;              // saved meanwhile, or the files no longer read
+        return saveKey(k).then(function () { done++; }, function (e) { e.at = nameOf(k); throw e; });
+      });
+    }, Promise.resolve()).then(function () {
+      setBusy(false); redraw();
+      if (warning) say('unreadable', { detail: warning.detail || warning.warning }, true); else say('savedN', { n: done });
+    }).catch(function (e) {
+      setBusy(false); redraw();
+      if (e.code) say(e.code, e.vars, true); else say('savedSome', { n: done, total: keys.length, e: (e.at ? e.at + ': ' : '') + e.message }, true);
+    });
+  }
+  $('saveAllBtn').onclick = saveAll;
+  $('saveBtn').onclick = save;
+
+  // ---- unsaved drafts: kept in this browser, so a page reload or a server restart loses none ----
+  // Each draft is its own storage entry (per checkout), so two tabs never overwrite each other's
+  // drafts, and a draft whose glyph is missing for now (another branch) stays stored.
+  var STORE = 'kojipu-glyph-editor-draft', failed = {};
+  function prefix() { return STORE + ':' + (S.repo || 'default') + ':'; }
+  function sig(on, adv) { return adv + '|' + Array.from(on).sort().join(';'); }
+  function iconSet(name, st) {
+    var hit = null;
+    st.icons.sets.forEach(function (set) { set.icons.forEach(function (ic) { if (ic.name === name) hit = set; }); });
+    return hit;
+  }
+  function sigFor(k, on, adv, st) {   // an icon's base includes its set's size
+    if (k.charAt(0) !== 'i') return sig(on, adv);
+    var set = iconSet(k.slice(2), st);
+    return set ? sig(on, set.w + 'x' + set.h) : sig(on, adv);
+  }
+  function persistKey(k) {
+    var e = edits[k];
+    try {
+      if (e) localStorage.setItem(prefix() + k, JSON.stringify({ on: Array.from(e.on), adv: e.adv, sha: e.sha, base: e.base, isNew: e.isNew || null }));
+      else localStorage.removeItem(prefix() + k);
+      delete failed[k];
+    } catch (err) {
+      if (!Object.keys(failed).length) say('noStore', null, true);
+      failed[k] = true;
+    }
+  }
+  function stored(k) {
+    try { var e = JSON.parse(localStorage.getItem(prefix() + k) || 'null'); return e && Array.isArray(e.on) && typeof e.adv === 'number' ? e : null; }
+    catch (err) { return null; }
+  }
+  function migrate() {   // drafts kept by the first version: one map per checkout (or none)
+    if (!S.repo) return;
+    ['kojipu-glyph-editor-drafts:' + S.repo, 'kojipu-glyph-editor-drafts:undefined'].forEach(function (old) {
+      try {
+        var map = JSON.parse(localStorage.getItem(old) || 'null');
+        if (map && typeof map === 'object') Object.keys(map).forEach(function (k) {
+          if (!localStorage.getItem(prefix() + k)) localStorage.setItem(prefix() + k, JSON.stringify(map[k]));
+        });
+        localStorage.removeItem(old);
+      } catch (err) { /* left where it was */ }
+    });
+  }
+  function restoreDrafts() {
+    migrate();
+    var keys = [];
+    try { for (var i = 0; i < localStorage.length; i++) { var sk = localStorage.key(i); if (sk && sk.indexOf(prefix()) === 0) keys.push(sk.slice(prefix().length)); } }
+    catch (err) { return 0; }
+    keys.forEach(function (k) {
+      var e = stored(k);
+      if (e) edits[k] = { on: new Set(e.on), adv: e.adv, sha: e.sha, base: e.base, isNew: e.isNew };
+    });
+    return Object.keys(edits).length;
+  }
+  // After the files are (re)read: a new glyph not yet in its file is added back to the map, and a
+  // draft whose glyph is unchanged on disk follows the file's new version (another glyph's save,
+  // a restart). A draft whose glyph changed on disk keeps its old base: saving it asks for a look.
+  // A draft whose glyph or font is missing is left out of this page but stays stored.
+  function rebase() {
+    var stale = 0;
+    Object.keys(edits).forEach(function (k) {
+      var e = edits[k], now = null, sha = null;
+      if (k.charAt(0) === 'i') {
+        var name = k.slice(2);
+        S.icons.sets.forEach(function (set) { set.icons.forEach(function (ic) {
+          if (ic.name !== name) return;
+          var on = new Set(); ic.rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] === '#') on.add(key(x, y)); });
+          now = sig(on, set.w + 'x' + set.h);
+        }); });
+        sha = S.icons.sha;
+      } else {
+        var p = k.slice(1).split(':'), f = fontOf(+p[0]);
+        if (f) {
+          var g = f.glyphs.filter(function (x) { return x.cp === +p[1]; })[0];
+          if (g && !g.isNew) now = sig(new Set(g.pixels.map(function (q) { return key(q[0], q[1]); })), g.adv);
+          else if (e.isNew) {
+            if (!g) f.glyphs.push({ cp: +p[1], token: e.isNew.token, group: e.isNew.group, adv: e.isNew.adv, pixels: [], isNew: true });
+            now = 'new';
+          }
+          sha = f.sha;
+        }
+      }
+      if (now === null) { delete edits[k]; return; }               // not in these files: stays stored
+      var legacy = k.charAt(0) === 'i' && e.base && e.base.indexOf('x') < 0;   // drafts kept before icon sizes were in the base
+      if (now === e.base || (legacy && e.base === now.replace(/^\d+x\d+/, function (m) { return m.split('x')[0]; }))) {
+        if (e.sha !== sha) {
+          e.sha = sha; e.base = now;
+          var mine = stored(k);   // another tab may hold a newer copy: only ours is rewritten
+          if (!mine || sig(new Set(mine.on), mine.adv) === sig(e.on, e.adv)) persistKey(k);
+        }
+      }
+      else if (e.sha !== sha) stale++;                              // changed on disk (or added there, for a new glyph)
+    });
+    return stale;
+  }
+  function reopen(k) {
+    if (k.charAt(0) === 'i') {
+      var name = k.slice(2);
+      S.icons.sets.forEach(function (set) { set.icons.forEach(function (ic) { if (ic.name === name) openIcon(set, ic); }); });
+    } else {
+      var p = k.slice(1).split(':'), f = fontOf(+p[0]);
+      var g = f && f.glyphs.filter(function (x) { return x.cp === +p[1]; })[0];
+      if (g) openGlyph(f, g);
+    }
+  }
+  $('newBtn').onclick = function () {
+    var ch = Array.from($('newChar').value.trim())[0];
+    if (!ch || tab === 'icons') return;
+    var f = fontOf(+tab.slice(2)), cp = ch.codePointAt(0);
+    var have = f.glyphs.filter(function (g) { return g.cp === cp; })[0];
+    if (have) { wantCp = cp; openGlyph(f, have); return say('have', { cp: hex(cp) }); }
+    var grp = /[0-9]/.test(ch) ? 'digits' : /[A-Z]/.test(ch) ? 'upper' : /[a-z]/.test(ch) ? 'lower' : /[\p{P}\p{S}]/u.test(ch) ? 'punct' : 'other';
+    if (cp >= 0xE000 && cp <= 0xF8FF) return say('privateUse', null, true);
+    var g = { cp: cp, token: /\s/.test(ch) ? 'u' + cp.toString(16) : ch, group: grp,
+              adv: grp === 'digits' && f.digitAdv ? f.digitAdv : Math.max(4, Math.round(f.size / 3)), pixels: [], isNew: true };
+    f.glyphs.push(g);
+    edits['f' + f.size + ':' + cp] = { on: new Set(), adv: g.adv, sha: f.sha, base: 'new',
+                                       isNew: { token: g.token, group: g.group, adv: g.adv } };
+    persistKey('f' + f.size + ':' + cp);
+    $('newChar').value = '';
+    wantCp = cp; renderMap(); openGlyph(f, g);
+    say('newGlyph', { cp: hex(cp) });
+  };
+  $('buildBtn').onclick = function () {
+    var b = $('buildBtn'); b.disabled = true;
+    var dirty = Object.keys(edits).length;
+    say(dirty ? 'buildingDirty' : 'building', { n: dirty });
+    api('/api/build', {}).then(function (r) {
+      var o = $('buildOut'); o.hidden = false; o.textContent = r.output;
+      say(r.ok ? 'built' : 'buildFailed', null, !r.ok);
+    }).catch(function (e) { say('buildError', { e: e.message }, true); })
+      .then(function () { b.disabled = false; });
+  };
+
+  window.addEventListener('beforeunload', function (e) {   // only when the browser could not keep a draft
+    if (Object.keys(failed).some(function (k) { return edits[k]; })) { e.preventDefault(); e.returnValue = ''; }
+  });
+  // Arrow keys walk the font map: left and right in order, up and down to the row above or below.
+  function step(dir) {
+    var tiles = Array.prototype.slice.call(document.querySelectorAll('.tile')), here = document.querySelector('.tile.sel');
+    if (!tiles.length) return false;
+    var i = tiles.indexOf(here), next = null;
+    if (i < 0) next = tiles[0];
+    else if (dir === 'ArrowLeft') next = tiles[i - 1];
+    else if (dir === 'ArrowRight') next = tiles[i + 1];
+    else {
+      var r = here.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, best = null, bestRow = null;
+      tiles.forEach(function (t) {   // the nearest row in that direction, then the tile nearest in x
+        var b = t.getBoundingClientRect(), ty = b.top + b.height / 2, dy = dir === 'ArrowUp' ? cy - ty : ty - cy;
+        if (dy <= b.height / 2) return;
+        if (bestRow === null || dy < bestRow - 1) { bestRow = dy; best = t; }
+        else if (Math.abs(dy - bestRow) <= 1 && Math.abs(b.left + b.width / 2 - cx) < Math.abs(best.getBoundingClientRect().left + best.getBoundingClientRect().width / 2 - cx)) best = t;
+      });
+      next = best;
+    }
+    if (!next) return false;
+    next.click();
+    next.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!cur || e.target.tagName === 'INPUT') return;
+    var mod = e.ctrlKey || e.metaKey;
+    if (!mod && !e.altKey && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+      if (!busy && dragMode === null && step(e.key)) e.preventDefault();   // at the map's edge the page scrolls as usual
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    else if (mod && e.key.toLowerCase() === 'z' && !busy) { e.preventDefault(); (e.shiftKey ? $('redoBtn') : $('undoBtn')).onclick(); }
+  });
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    var nm = t('title'), h1 = document.querySelector('h1'), red = document.createElement('span');
+    red.textContent = nm[1]; h1.textContent = nm[0] + (lang === 'ja' ? '' : ' '); h1.appendChild(red);
+    document.title = nm.join(lang === 'ja' ? '' : ' ');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.textContent = t(el.getAttribute('data-t')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ph]'), function (el) { el.placeholder = t(el.getAttribute('data-ph')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-title]'), function (el) { el.title = t(el.getAttribute('data-title')); });
+    Array.prototype.forEach.call(document.querySelectorAll('.lang button'), function (b) { b.className = b.getAttribute('data-lang') === lang ? 'on' : ''; });
+    if (lastSay) say(lastSay[0], lastSay[1], lastSay[2]);
+    if (S) { renderTabs(); renderMap(); if (cur) { hint(); refreshTile(); buttons(); $('advCtl').title = isDigit() ? t('digitLock', { w: cur.font.digitAdv }) : ''; } }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.lang button'), function (b) {
+    b.onclick = function () {
+      lang = b.getAttribute('data-lang');
+      try { localStorage.setItem(LANG_KEY, lang); } catch (err) { /* this page only */ }
+      applyLang();
+    };
+  });
+  applyLang();
+  say('loading');
+
+  api('/api/state').then(function (st) {
+    S = st; tab = 'f:' + (S.fonts[0] ? S.fonts[0].size : 'icons');
+    var n = restoreDrafts(), stale = n ? rebase() : 0;
+    renderTabs(); renderMap(); openFirst();
+    n = Object.keys(edits).length;
+    if (!n) say('ready');
+    else if (stale) say('restoredBoth', { n: n, s: stale }, true);
+    else say('restored', { n: n });
+  }).catch(function (e) { say('loadFailed', { e: e.message }, true); });
+})();
+</script>
+</body>
+</html>

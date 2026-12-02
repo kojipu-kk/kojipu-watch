@@ -1,0 +1,134 @@
+{
+  "name": "kojipu-watch",
+  "author": "KOJIPU",
+  "version": "2.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Kojipu Watch",
+    "uuid": "aab831c5-a97f-46eb-a677-d931d7164bcb",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "capabilities": [
+      "location",
+      "health"
+    ],
+    "messageKeys": [
+      "TEMPERATURE",
+      "CONDITIONS",
+      "REQUEST_WEATHER",
+      "MAIN_LABEL",
+      "CUR_START",
+      "CUR_END",
+      "CUR_TITLE",
+      "NXT_START",
+      "NXT_END",
+      "NXT_TITLE",
+      "TMR_START",
+      "TMR_TITLE",
+      "POWER_ZONE",
+      "Z1_LABEL",
+      "Z1_OFFSET",
+      "Z1_TEMP",
+      "Z1_DAY",
+      "Z2_LABEL",
+      "Z2_OFFSET",
+      "Z2_TEMP",
+      "Z2_DAY",
+      "BADGE_ICON",
+      "BADGE_TEXT",
+      "Z1_CITY",
+      "Z2_CITY",
+      "LAYOUT",
+      "OPTIONS",
+      "COLORS",
+      "ROWS",
+      "ZROWS",
+      "WROWS",
+      "WX_ICON",
+      "WATCH_TZ",
+      "WX_EXTRA",
+      "SZONES",
+      "AQI",
+      "COUNTDOWN",
+      "COUNT_LABEL",
+      "STEPS_GOAL",
+      "NOTIF_COUNT",
+      "NOTIF_APP",
+      "NOTIF_TITLE",
+      "TEXT",
+      "HR_PERIOD",
+      "MEET_LEAD"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "font",
+          "name": "FONT_TT_48",
+          "file": "fonts/tt-48.ttf"
+        },
+        {
+          "type": "font",
+          "name": "FONT_TT_24",
+          "file": "fonts/tt-24.ttf"
+        },
+        {
+          "type": "font",
+          "name": "FONT_TT_19",
+          "file": "fonts/tt-19.ttf"
+        },
+        {
+          "type": "font",
+          "name": "FONT_TT_14",
+          "file": "fonts/tt-14.ttf"
+        }
+      ]
+    },
+    "configPage": "src/config.html",
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "The weather where you are, when the face shows it",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "Heart rate on the face",
+        "required": false
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "api.open-meteo.com",
+            "tile.openstreetmap.org",
+            "geocoding-api.open-meteo.com",
+            "air-quality-api.open-meteo.com"
+          ]
+        },
+        "reason": "Weather, air quality and city search from Open-Meteo, and map tiles from OpenStreetMap for the settings page",
+        "required": false
+      },
+      {
+        "name": "Calendar",
+        "reason": "Your next meeting on the face, from the phone's calendar",
+        "required": false
+      },
+      {
+        "name": "Notifications",
+        "reason": "How many notifications you have, and the newest one, on the face",
+        "required": false
+      }
+    ],
+    "manifestVersion": 2
+  }
+}

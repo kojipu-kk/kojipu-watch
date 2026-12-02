@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Build (tools/build.sh: your own build when private/ exists) and install to the Pebble emulator the SAFE way: reuse a RUNNING emulator
+# with a plain `pebble install` (hot-installs in place, NO reboot, doesn't clobber a
+# session you're watching). Only boots a fresh emulator if none is running, and only
+# reboots if a hot install actually fails (wedged bridge). Never kills a healthy emu.
+#
+# The pebble tool tracks the live emulator (PID + bridge port) in /tmp/pb-emulator.json;
+# `pebble install` reuses it. Source TT_DEV_STATE is reset to 0 after each build, so the
+# build artifact carries the dev state while the tree stays clean.
+#
+#   tools/dev-run.sh [visual|headless] [STATE]   STATE = TT_DEV_STATE (0..6, 9=cycle; default 0)
+#   tools/dev-run.sh shot [name]                 screenshot the running emulator -> temp/
+#   tools/dev-run.sh stop                      stop the emulator
+set -uo pipefail
+. "$(dirname "$0")/env.sh"; MAIN="$REPO/src/c/main.c"; TMP="$REPO/temp"
+cd "$REPO"; mkdir -p "$TMP"
+TS="$(date +%Y%m%d-%H%M%S)"; LOG="$TMP/$TS-run.log"
+( ls -1t "$TMP"/*-run.log 2>/dev/null | tail -n +11 | xargs -r rm -f ) || true
+
+running() { pgrep -x qemu-pebble >/dev/null 2>&1 && [ -f /tmp/pb-emulator.json ]; }
+emu_pid() { pgrep -x qemu-pebble 2>/dev/null | head -1; }
+
+case "${1:-}" in
+  stop) pebble kill >/dev/null 2>&1 || true; pkill -9 -x qemu-pebble 2>/dev/null || true
+        rm -f /tmp/pb-emulator.json; echo "emulator stopped"; exit 0 ;;
+  shot) OUT="$TMP/$TS-${2:-shot}.png"
+        pebble screenshot --emulator emery "$OUT" >/dev/null 2>&1 && echo "$OUT" || echo "screenshot failed (is the emulator running?)"
+        exit 0 ;;
+  recover) # "Waiting for the firmware to boot" hangs = corrupt writable flash (from a
+           # kill -9 mid-write). Regenerate it from the pristine .bz2, then cold boot.
+        [ -n "${WAYLAND_DISPLAY:-}" ] && export SDL_VIDEODRIVER=wayland
+        pebble kill >/dev/null 2>&1 || true; pkill -9 -x qemu-pebble 2>/dev/null || true
+        rm -f /tmp/pb-emulator.json
+        FLASH=$(echo ~/.local/share/pebble-sdk/*/emery/qemu_spi_flash.bin)
+        [ -f "$FLASH" ] && mv "$FLASH" "/tmp/corrupt-spi-$TS.bin" && echo "regenerated flash"
+        timeout 75 pebble install --emulator emery >"$LOG" 2>&1 && echo "recovered" || echo "still wedged (see $LOG)"
+        exit 0 ;;
+esac
+
+MODE=visual; case "${1:-}" in visual|headless) MODE="$1"; shift;; esac
+STATE="${1:-0}"
+if [ "$MODE" = visual ]; then
+  # on Wayland, SDL's own pick can be kmsdrm, which fights the compositor and hangs
+  [ -n "${WAYLAND_DISPLAY:-}" ] && export SDL_VIDEODRIVER=wayland
+else
+  export SDL_VIDEODRIVER=offscreen
+fi
+
+# Build with the dev state, then immediately reset source to 0 (artifact keeps the state).
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$MAIN"
+echo "> build (TT_DEV_STATE=$STATE, $MODE)…"
+ok=1; PBW="$("$REPO/tools/build.sh" 2>>"$LOG" | tail -1)" && [ -f "$PBW" ] || ok=0
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE 0/" "$MAIN"
+[ "$ok" = 1 ] || { echo "BUILD FAILED:"; grep -aiE 'error:' "$LOG" | tail -6; exit 1; }
+
+if running; then
+  echo "> reusing emulator (pid $(emu_pid)) — hot install, no reboot"
+  if ! pebble install --emulator emery "$PBW" >>"$LOG" 2>&1; then
+    echo "  hot install failed — bridge wedged, rebooting once"
+    pebble kill >/dev/null 2>&1 || true; pkill -9 -x qemu-pebble 2>/dev/null || true
+    rm -f /tmp/pb-emulator.json
+    pebble install --emulator emery "$PBW" >>"$LOG" 2>&1 || { echo "FAIL install (see $LOG)"; exit 1; }; sleep 12
+  fi
+else
+  echo "> no emulator running — booting one ($MODE)"
+  rm -f /tmp/pb-emulator.json   # clear stale state that would make install hang on a dead qemu
+  pebble install --emulator emery "$PBW" >>"$LOG" 2>&1 || { echo "FAIL install (see $LOG)"; exit 1; }; sleep 14
+fi
+pebble emu-button click back >/dev/null 2>&1 || true
+echo "> done (pid $(emu_pid), log $LOG).  Screenshot: tools/dev-run.sh shot <name>"

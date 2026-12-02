@@ -1,0 +1,6 @@
+{
+  "uuid": "00000000-0000-4000-8000-000000000000",
+  "name": "Kojipu Watch (mine)",
+  "domains": ["example.com"],
+  "internetReason": "Weather, air quality and city search from Open-Meteo, calendar events from example.com, and map tiles from OpenStreetMap for the settings page"
+}

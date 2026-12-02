@@ -1,0 +1,38 @@
+# Pebble build artifacts
+build/
+*.pbw
+.pebble-cache/
+.lock-waf*
+
+# Python (font compiler)
+__pycache__/
+*.pyc
+.venv/
+
+# Node (pkjs tests)
+node_modules/
+
+# Local secrets, runtime config and personal presets
+.env*
+src/pkjs/config.js
+src/pkjs/preset.js
+
+# Local scratch and logs
+temp/
+logs/
+
+# Local tool and assistant files: never part of the public repo
+.claude/
+.codex/
+.cursor/
+.vscode/
+.idea/
+CLAUDE.md
+AGENTS.md
+
+# Editor / OS
+.DS_Store
+*.swp
+
+# Your own build: app ID, calendar server token, preset, machine setup (see private.example/)
+private/
