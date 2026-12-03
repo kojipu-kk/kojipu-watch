@@ -14,7 +14,8 @@ echo "> $(date '+%F %T') store assets, as $(whoami) on $(hostname), $(git log --
 # a made-up meeting for the screenshots (TT_DEV_STATE 7); the source goes back to 0 whatever happens
 MAIN="$REPO/src/c/main.c"
 WAS="$(sed -n 's/^#define TT_DEV_STATE \([0-9]*\).*/\1/p' "$MAIN")"   # put back as it was
-trap 'sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$MAIN"' EXIT
+# and the .pbw with the made-up data is deleted, so it can never be uploaded by mistake
+trap 'sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$MAIN"; rm -f "$REPO"/build/*.pbw' EXIT
 STATE=7; for a in "$@"; do [ "$a" = --glance ] && STATE=8; done   # 8: the Glance GIF (a long meeting at 23:00)
 sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$MAIN"
 pebble build >/dev/null 2>&1 || { echo "FAIL build"; exit 1; }

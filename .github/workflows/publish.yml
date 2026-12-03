@@ -1,0 +1,92 @@
+# Builds the store app from a clean checkout. With "publish" ticked it also uploads it to the
+# Pebble appstore and makes the GitHub release. Start it by hand on main, after the version bump
+# is pushed and store/release-notes/<version>.txt exists.
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the Pebble appstore and GitHub (off = only build)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: publish
+
+jobs:
+  # no id-token here, so nothing the build installs can get a store token
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version, release notes and dev switches
+        id: check
+        run: |
+          V=$(jq -r .version package.json)
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad version $V"; exit 1; }
+          [ -s "store/release-notes/$V.txt" ] || { echo "::error::store/release-notes/$V.txt is missing"; exit 1; }
+          for d in 'TT_DEV_STATE 0' 'TT_DEV_PZONE 0' 'TT_DEV_TZ ""'; do
+            grep -qxF "#define $d" src/c/main.c || { echo "::error::main.c must have: #define $d"; exit 1; }
+          done
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Test
+        run: for t in test/*.test.js; do node "$t" || exit 1; done
+      - name: Install the Pebble SDK
+        run: |
+          pipx install uv
+          uv tool install --python 3.12 pebble-tool==5.3.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/pebble" sdk install 4.44
+      - name: Build
+        env:
+          V: ${{ steps.check.outputs.version }}
+        run: |
+          PBW=$(tools/build.sh --clean | tail -1)
+          [ "$(unzip -p "$PBW" appinfo.json | jq -r .versionLabel)" = "$V" ]
+          mkdir out
+          cp "$PBW" "out/kojipu-watch-$V.pbw"
+          cp "store/release-notes/$V.txt" out/notes.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: pbw, path: out, if-no-files-found: error }
+
+  appstore:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pbw }
+      - name: Upload to the Pebble appstore
+        env:
+          V: ${{ needs.build.outputs.version }}
+          APP: 241bd3d4b645486083eee6f7
+        run: |
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://appstore-api.repebble.com" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
+            --form-string "version=$V" --form-string "releaseNotes=$(cat notes.txt)" \
+            -F "pbwFile=@kojipu-watch-$V.pbw" --form-string isPublished=true \
+            "https://appstore-api.repebble.com/api/dashboard/apps/$APP/releases"
+
+  github:
+    needs: [build, appstore]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pbw }
+      - name: Make the GitHub release
+        env:
+          V: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$V" "kojipu-watch-$V.pbw" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Kojipu Watch $V" --notes-file notes.txt

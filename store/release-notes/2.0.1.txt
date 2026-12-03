@@ -1,0 +1,2 @@
+- Fixed: the first store build showed a made-up meeting, notification and weather icon instead of yours
+- The font licence is on the settings page
