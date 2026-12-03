@@ -11,6 +11,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLACK, WHITE, RED = (0, 0, 0), (255, 255, 255), (255, 0, 0)
 CLOCK = [('09', WHITE), (':', RED), ('12', WHITE)]
 TOKYO = [('17', WHITE), (':', RED), ('12', WHITE)]
+EDGE = 1   # black pixels outside the white frame
 # per size: clock font, font of the other rows, rain icon scale, frame line, corner radius
 SIZES = {144: (48, 24, 3, 2, 12), 80: (24, 14, 2, 1, 7)}
 
@@ -61,13 +62,13 @@ def icon(size):
             join([text([('TYO', RED)], small), text(TOKYO, small)], size // 20)]
     im = Image.new('RGB', (size, size), BLACK)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, size - 1, size - 1), radius, outline=WHITE, width=line)
+    d.rounded_rectangle((EDGE, EDGE, size - 1 - EDGE, size - 1 - EDGE), radius, outline=WHITE, width=line)
     # the free height is shared out evenly above and below every row
-    pad = (size - line * (len(rows) + 1) - sum(r.height for r in rows)) / (2 * len(rows))
-    y = float(line)
+    pad = (size - 2 * EDGE - line * (len(rows) + 1) - sum(r.height for r in rows)) / (2 * len(rows))
+    y = float(EDGE + line)
     for i, r in enumerate(rows):
         if i:
-            d.rectangle((0, round(y), size - 1, round(y) + line - 1), fill=WHITE)
+            d.rectangle((EDGE, round(y), size - 1 - EDGE, round(y) + line - 1), fill=WHITE)
             y += line
         im.paste(r, ((size - r.width) // 2, round(y + pad)))
         y += r.height + 2 * pad
