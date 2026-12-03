@@ -89,6 +89,7 @@ pebble install --emulator emery
 | `tools/dev-screens.sh` | 「次の予定」の各状態のスクリーンショット(表示の確認用) |
 | `tools/release.sh` | バージョンを上げ、フォントを確認し、一からビルドして、バージョンの変更をコミットします |
 | `tools/store-assets.sh` | エミュレータから `store/` のアプリストア用スクリーンショット、GIF、バナーを作ります |
+| `tools/store-icon.py` | `store/` のアプリストア用アイコンを作ります |
 | `tools/fontc.py`、`tools/embed-fonts.py`、`tools/glyph-editor.py` | フォントのコンパイラ(`map` でフォントマップを描きます)、設定画面用のコピー、エディタ |
 
 シェルスクリプトは Linux 用です。`pebble` が `PATH` にあるか、`private/env.sh` で設定してください。

@@ -90,6 +90,7 @@ which needs Python 3.12 with `fonttools` and `freetype-py`. After a font change,
 | `tools/dev-screens.sh` | Screenshots of each Next meeting state, for checking the face |
 | `tools/release.sh` | Bumps the version, checks the fonts, builds from scratch and commits the bump |
 | `tools/store-assets.sh` | The appstore screenshots, GIFs and banner in `store/`, from the emulator |
+| `tools/store-icon.py` | The appstore icons in `store/` |
 | `tools/fontc.py`, `tools/embed-fonts.py`, `tools/glyph-editor.py` | The font: compiler (`map` draws the font map), settings-page copy, editor |
 
 The shell scripts are written for Linux, with `pebble` on the `PATH` (or set up in `private/env.sh`).
