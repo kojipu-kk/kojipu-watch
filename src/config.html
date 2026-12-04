@@ -531,7 +531,7 @@
       minutes: function (n) { return n === 1 ? '1 minute' : n + ' minutes'; },
       meetLead: 'Warning before it starts', meetLeads: function (n) { return n ? n + ' min' : 'None'; },
       calBuzz: 'Meeting buzzes', calSource: 'Calendar', calSources: { auto: 'My server', phone: 'This phone', server: 'My server' },
-      textLabel: 'Text', textHint: "Up to 24 characters. Letters, digits, spaces and plain punctuation such as ! ? . , - all work. Accented letters, curly quotes and other scripts are left out. Longer text uses a smaller font.",
+      textLabel: 'Text', textHint: "Up to 24 characters. Letters, digits, spaces and plain punctuation such as ! ? . , - all work. Accented letters, curly quotes and other scripts are left out. Longer text uses a smaller font, and scrolls during a Glance when it still does not fit.",
       stBluetooth: 'Bluetooth lost', stDnd: 'Do Not Disturb', stCharging: 'Charging',
       sourceCode: 'Source code on GitHub', privacy: 'Privacy', fontLicence: 'Font licence',
       refreshWx: 'Weather updates', wxCredit: 'Weather data by', aqiCredit: 'Air quality data from', refreshCal: 'Calendar updates', refreshHr: 'Heart rate measured',
@@ -564,7 +564,7 @@
         watch: "Worked out on the watch itself. No phone or internet needed.",
         calendarPhone: "Your phone's calendars, read through the Pebble app. Only the calendars turned on in the Pebble app appear, and declined meetings may still show. It needs the Calendar permission.",
         calendarServer: "Your own server over the internet. Your phone fetches it every {cal} minutes, less often at night.",
-        notifications: "Your phone's notifications, read through the Pebble app. Android only, and it needs the Notifications permission."
+        notifications: "Your phone's notifications, read through the Pebble app. Android only, and it needs the Notifications permission: without it the watch shows --."
       },
       hrEvery: function (n) { return n === 1 ? "every minute" : "every " + n + " minutes"; }, hrOwn: "about every 10 minutes, as the watch does anyway",
       batt: {
@@ -681,7 +681,7 @@
       minutes: function (n) { return n + ' 分'; },
       meetLead: '開始前の通知', meetLeads: function (n) { return n ? n + ' 分前' : 'なし'; },
       calBuzz: '予定の振動', calSource: 'カレンダー', calSources: { auto: '自分のサーバー', phone: 'このスマートフォン', server: '自分のサーバー' },
-      textLabel: 'テキスト', textHint: "24文字まで。半角の英数字、スペース、記号（! ? . , - など）が使えます。アクセント付きの文字、全角の記号、他の文字体系は省かれます。長い文字は小さいフォントになります。",
+      textLabel: 'テキスト', textHint: "24文字まで。半角の英数字、スペース、記号（! ? . , - など）が使えます。アクセント付きの文字、全角の記号、他の文字体系は省かれます。長い文字は小さいフォントになり、それでも入らないときはグランス中にスクロールします。",
       stBluetooth: 'Bluetooth 切断', stDnd: 'おやすみモード', stCharging: '充電中',
       sourceCode: 'GitHub のソースコード', privacy: 'プライバシー', fontLicence: 'フォントのライセンス',
       refreshWx: '天気の更新', wxCredit: '気象データ提供:', aqiCredit: '大気質データ提供:', refreshCal: 'カレンダーの更新', refreshHr: '心拍数の測定',
@@ -714,7 +714,7 @@
         watch: "ウォッチ自身で計算します。スマートフォンもインターネットも不要です。",
         calendarPhone: "Pebble アプリ経由でスマートフォンのカレンダーを読みます。Pebble アプリでオンにしたカレンダーだけが表示され、辞退した予定が出ることもあります。カレンダーの許可が必要です。",
         calendarServer: "インターネット経由の自分のサーバー。スマートフォンが {cal} 分ごとに取得し、夜間は間隔が長くなります。",
-        notifications: "Pebble アプリ経由でスマートフォンの通知を読みます。Android のみで、通知の許可が必要です。"
+        notifications: "Pebble アプリ経由でスマートフォンの通知を読みます。Android のみで、通知の許可が必要です。許可がないときは -- と表示されます。"
       },
       hrEvery: function (n) { return n === 1 ? "1 分ごとに" : n + " 分ごとに"; }, hrOwn: "ウォッチの標準どおり約 10 分ごとに",
       batt: {

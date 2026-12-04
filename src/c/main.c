@@ -92,6 +92,8 @@
 #define PK_SGOAL     44   // steps goal (0: a typical day)
 #define PK_TEXT      45   // the text complication's text
 #define PK_HR_PERIOD 46   // heart rate sample period outside a Glance (s, 0: the system's)
+#define PK_WX_AT     48   // when the weather here last came (epoch s)
+#define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
 #define ACC_FIXED    0
 #define ACC_HOURLY   1   // a new accent from the readable list every hour, never twice in a row
@@ -188,6 +190,9 @@ static int s_wx_day = -1, s_whi[2] = { -1000, -1000 }, s_wlo[2] = { -1000, -1000
 static int s_rain = -1;
 static int32_t s_rain_until = 0;
 static int s_aqi = -1;
+// Weather older than this shows as "--", never as if it were current.
+#define WX_MAX_AGE (3 * 3600)
+static int s_wx_at = 0, s_pl_at = 0;   // when the weather here / the places' weather last came
 // Compact time zones (one slot each): code and UTC offset (s), from SZONES.
 static char s_sz_code[MAX_SZ][4];
 static int32_t s_sz_off[MAX_SZ] = { -0x7fffffff, -0x7fffffff, -0x7fffffff, -0x7fffffff, -0x7fffffff, -0x7fffffff };
@@ -262,6 +267,13 @@ static Layer *s_nt_tl = NULL;
 static int s_nt_w = 0, s_nt_scroll = 0;
 static AppTimer *s_nt_timer = NULL;
 static uint64_t s_nt_started = 0;
+
+// Texts a Glance scrolls when they do not fit: the text row and the weather labels. Their width
+// and room are measured when they are drawn (0: not on the face).
+enum { MQ_TEXT, MQ_HERE, MQ_PLACE, MQ_N = MQ_PLACE + MAX_W };
+static struct { int w, room, off; bool done; } s_mq[MQ_N];
+static AppTimer *s_mq_timer = NULL;
+static uint64_t s_mq_started = 0;
 
 static GFont s_font_time;
 static GFont s_font_text24;
@@ -672,12 +684,27 @@ static const char *wx_here_icon(int happy_opt) {
     return (i == 1 && (s_opts & happy_opt)) ? ICON_FACE_HAPPY_SMALL : wx_icon(i, -1);
 }
 
-// The temperature always shows whole at the right; a condition that does not fit before it
-// (a long word beside -66°C) is left out, not cut: the icon still tells the weather.
-static void wx_line(GContext *ctx, GRect lb, int x, const char *cond, int temp) {
-    int tx = lb.size.w - temp_w(temp), sp = text_w(s_font_wx, " ");
-    if (cond[0] && text_w(s_font_wx, cond) <= tx - sp - x)
-        draw_vc(ctx, lb, cond, s_font_wx, SZ_WX, s_fg, x, tx - sp - x, GTextAlignmentLeft);
+static int put(GContext *ctx, GRect lb, const char *t, GColor col, int x);   // below
+// Text in `room` px from x, cut at the room's edge and scrolled by a Glance when it is longer.
+// Draw it before its neighbours: the cut is background painted over what reaches past the room.
+static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, int x, int room) {
+    int w = text_w(s_font_wx, s);
+    s_mq[k].w = w; s_mq[k].room = room;
+    if (w <= room) s_mq[k].off = 0;
+    int off = s_mq[k].off;
+    draw_vc(ctx, lb, s, s_font_wx, SZ_WX, s_fg, x - off, w + 6, GTextAlignmentLeft);
+    if (off) draw_vc(ctx, lb, s, s_font_wx, SZ_WX, s_fg, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
+    if (w <= room) return;
+    int y = lb.size.h / 2 - 10;   // the text's height only: the row's line stays
+    graphics_context_set_fill_color(ctx, s_bg);
+    if (x > 0) graphics_fill_rect(ctx, GRect(0, y, x, 20), 0, GCornerNone);
+    if (x + room < lb.size.w) graphics_fill_rect(ctx, GRect(x + room, y, lb.size.w - x - room, 20), 0, GCornerNone);
+}
+// The temperature always shows whole at the right; the condition takes the room before it.
+static void wx_line(GContext *ctx, GRect lb, int k, int x, const char *cond, int temp) {
+    int room = lb.size.w - temp_w(temp) - text_w(s_font_wx, " ") - x;
+    if (cond[0] && room >= 24) mq_draw(ctx, lb, k, cond, x, room);
+    else s_mq[k].w = 0;
     draw_temp(ctx, lb, temp);
 }
 
@@ -685,11 +712,13 @@ static void wx_line(GContext *ctx, GRect lb, int x, const char *cond, int temp) 
 static void wx_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     s_wx_icon = (uint8_t)s_wx_icon_i;
-    if (s_cond_buf[0] == 0 || s_temp_val <= NO_TEMP) return;   // nothing until the first weather
-    int x = 0;
+    s_mq[MQ_HERE].w = 0;
+    if (s_cond_buf[0] == 0) return;   // nothing until the first weather
+    if (s_temp_val <= NO_TEMP) { put(ctx, lb, "--", s_fg, 0); return; }   // too old
     const char *ic = wx_here_icon(OPT_HAPPY_HERE);   // icons differ in width (the face is wider)
-    if (ic) x = draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, 0, text_w(s_font_text24, ic) + 4, GTextAlignmentLeft) + 4;
-    wx_line(ctx, lb, x, s_cond_buf, s_temp_val);
+    int iw = ic ? text_w(s_font_text24, ic) : 0;
+    wx_line(ctx, lb, MQ_HERE, ic ? iw + 4 : 0, s_cond_buf, s_temp_val);
+    if (ic) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, 0, iw + 4, GTextAlignmentLeft);
 }
 
 // Place weather: code, icon, condition, temperature (no time).
@@ -697,11 +726,14 @@ static void wrow_draw(Layer *layer, GContext *ctx, int k) {
     if (k >= s_nw) return;
     GRect lb = layer_get_bounds(layer);
     const WRow *r = &s_w[k];
-    draw_vc(ctx, lb, r->code, s_font_text24, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
-    int x = 48;
     const char *ic = wx_icon(r->icon, -1);
-    if (ic) x += draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x, text_w(s_font_text24, ic) + 4, GTextAlignmentLeft) + 4;
-    if (r->temp > NO_TEMP) wx_line(ctx, lb, x, r->cond, r->temp);
+    int x = 48, iw = ic ? text_w(s_font_text24, ic) : 0;
+    s_mq[MQ_PLACE + k].w = 0;
+    if (r->temp > NO_TEMP) {
+        wx_line(ctx, lb, MQ_PLACE + k, ic ? x + iw + 4 : x, r->cond, r->temp);
+        if (ic) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x, iw + 4, GTextAlignmentLeft);
+    } else put(ctx, lb, "--", s_fg, x);   // not known yet, or too old
+    draw_vc(ctx, lb, r->code, s_font_text24, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
 }
 static void w0_proc(Layer *l, GContext *c) { wrow_draw(l, c, 0); }
 static void w1_proc(Layer *l, GContext *c) { wrow_draw(l, c, 1); }
@@ -789,7 +821,7 @@ static struct tm *main_tm(time_t now) {
     return localtime(&now);
 }
 
-// The small Main Clock: one row, HH:MM (+ AM/PM in 12 h), no city prefix.
+// The small Main Clock: one row, HH:MM (+ AM/PM in 12 h, or DND), no city prefix.
 static void small_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     GFont f = s_font_text24;
@@ -797,7 +829,8 @@ static void small_update_proc(Layer *layer, GContext *ctx) {
     int dw = digit_w(f), cw = colon_w(f), gap = 1;
     int ty = vy(f, SZ_24, lb.size.h), th = digit_h(f);
     draw_mono(ctx, tb, f, 0, ty, th, dw, cw, gap, s_fg, colon_col());
-    if (is_12h()) draw_vc(ctx, lb, s_ampm, s_font_wx, SZ_WX, s_acc, mono_w(tb, dw, cw, gap) + 4, 40, GTextAlignmentLeft);
+    const char *tag = s_pzone == PZ_QUIET ? "DND" : is_12h() ? s_ampm : NULL;   // as on the large one
+    if (tag) draw_vc(ctx, lb, tag, s_font_wx, SZ_WX, s_acc, mono_w(tb, dw, cw, gap) + 4, 44, GTextAlignmentLeft);
 }
 
 // "HH:MM" for an hour 0-23 and minute; in 12 h the hour is 1-12. A one-digit hour keeps its
@@ -1061,6 +1094,34 @@ static void stop_nt_scroll(void) {
     s_nt_scroll = 0;
 }
 
+// One pass of every text that does not fit (mq_draw), each at its own length; the next pass
+// starts when the longest is done.
+static void mq_step(void *data) {
+    s_mq_timer = NULL;
+    bool moving = false, any = false;
+    for (int k = 0; k < MQ_N; k++) {
+        if (s_mq[k].w <= s_mq[k].room || !s_mq[k].w) { s_mq[k].off = 0; continue; }   // fits, or not on the face
+        any = true;
+        if (s_mq[k].done) continue;
+        s_mq[k].off += CT_PX;
+        if (s_mq[k].off >= s_mq[k].w + CT_GAP) { s_mq[k].off = 0; s_mq[k].done = true; } else moving = true;
+        Layer *l = k == MQ_TEXT ? s_text_layer : k == MQ_HERE ? s_wx_layer : s_w_layer[k - MQ_PLACE];
+        if (l) layer_mark_dirty(l);
+    }
+    if (moving) { s_mq_timer = app_timer_register(CT_FPS_MS, mq_step, NULL); return; }
+    for (int k = 0; k < MQ_N; k++) s_mq[k].done = false;
+    if (any && another_pass(s_mq_started)) { s_mq_started = now_ms() + 1000; s_mq_timer = app_timer_register(1000, mq_step, NULL); }
+}
+static void start_mq_scroll(void) {
+    if (s_mq_timer) return;
+    s_mq_started = now_ms() + 300;
+    s_mq_timer = app_timer_register(300, mq_step, NULL);
+}
+static void stop_mq_scroll(void) {
+    if (s_mq_timer) { app_timer_cancel(s_mq_timer); s_mq_timer = NULL; }
+    memset(s_mq, 0, sizeof(s_mq));   // measured again when drawn
+}
+
 static void wake_seconds(void);   // defined with the power-zone code below
 static int  compute_pzone(void);  // ditto
 static void update_hr(void);      // ditto
@@ -1118,7 +1179,7 @@ static void on_activity(void) {
     wake_seconds();
     if (!(s_opts & OPT_G_NO_SCROLL)) {
         s_scroll_deadline = now_ms() + (uint64_t)glance_min() * 60000 - GLANCE_SCROLL_MARGIN_MS;
-        start_title_scroll(); start_badge_scroll(); start_nt_scroll();
+        start_title_scroll(); start_badge_scroll(); start_nt_scroll(); start_mq_scroll();
     }
     if (!(s_opts & OPT_G_NO_BATT)) {      // battery level beside the icon, charging or not
         s_glance = true;
@@ -1171,6 +1232,28 @@ static void dev_apply_state(int st) {
     }
     if (s_cal_layer) layer_mark_dirty(s_cal_layer);
 }
+#if TT_DEV_STATE == 10
+// Long texts and missing data: a Glance after 20 s, then (25 s later) old weather, no
+// notification permission and DND. The phone's messages are ignored.
+static void update_time(bool full);
+static void dev_phase(void *data) {
+    if (!data) { on_activity(); app_timer_register(25000, dev_phase, s_text); return; }
+    s_wx_at = s_pl_at = (int)time(NULL) - WX_MAX_AGE - 60;
+    s_notif_n = -2; s_notif_app[0] = s_notif_t[0] = 0; s_pzone = PZ_QUIET;
+    update_time(true); zw_dirty(); layer_mark_dirty(s_notif_layer);
+}
+static void dev_long(void) {
+    strcpy(s_layout, "MXLWWNZE"); strcpy(s_text, "CALL MUM AT SEVEN TODAY");
+    strcpy(s_cond_buf, "Overcast"); s_temp_val = 18; s_wx_icon_i = 3;
+    s_notif_n = 3; strcpy(s_notif_app, "MAIL"); strcpy(s_notif_t, "DINNER AT 8?");
+    s_nw = 2; s_nz = 1;
+    strcpy(s_w[0].code, "LON"); s_w[0].icon = 3;  s_w[0].temp = 18;  strcpy(s_w[0].cond, "Overcast");
+    strcpy(s_w[1].code, "PRG"); s_w[1].icon = 11; s_w[1].temp = -12; strcpy(s_w[1].cond, "Icy rain");
+    strcpy(s_z[0].code, "SYD"); s_z[0].off = 39600; s_z[0].temp = 24; s_z[0].icon = 6;
+    s_wx_at = s_pl_at = (int)time(NULL);
+    app_timer_register(20000, dev_phase, NULL);
+}
+#endif
 static void dev_cycle_tick(void *data) {              // rotate modes (TT_DEV_STATE==9)
     s_dev_cycle = (s_dev_cycle >= 6) ? 1 : s_dev_cycle + 1;
     dev_apply_state(s_dev_cycle);
@@ -1185,6 +1268,8 @@ static void dev_scroll_tick(void *data) {             // auto-demo the marquee
 static void dev_inject_cal(void) {
 #if TT_DEV_STATE == 9
     s_dev_cycle = 1; dev_apply_state(1);
+#elif TT_DEV_STATE == 10
+    dev_long();
 #elif TT_DEV_STATE > 0
     dev_apply_state(TT_DEV_STATE);
 #endif
@@ -1422,16 +1507,16 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         if (!ctx) return put(NULL, lb, b, s_fg, x);
         return draw_hm(ctx, lb, b, s_font_text24, SZ_24, on ? s_fg : s_acc, on ? s_acc : s_fg, x);
     }
-    case IT_NOTIF: {   // the phone's notifications: bell and count (nothing until known)
-        if (s_notif_n < 0) return 0;
-        char n[8]; snprintf(n, sizeof(n), "%d", s_notif_n);
+    case IT_NOTIF: {   // the phone's notifications: bell and count (nothing until known, -- without permission)
+        if (s_notif_n == -1) return 0;
+        char n[8]; num_text(n, sizeof(n), s_notif_n);
         int w = (ctx ? draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, x, ICON_SMALL_W + 4, GTextAlignmentLeft)
                      : text_w(s_font_text24, ICON_BELL)) + 4;
         return w + put(ctx, lb, n, s_fg, x + w);
     }
     case IT_TEXT: return s_text[0] ? put(ctx, lb, s_text, s_fg, x) : 0;   // the text complication, compact
     case IT_WX_HERE: {   // weather here's compact form: icon and temperature, nothing until the first reading
-        if (s_temp_val <= NO_TEMP) return 0;
+        if (s_temp_val <= NO_TEMP) return s_cond_buf[0] ? put(ctx, lb, "--", s_fg, x) : 0;   // too old, or none yet
         const char *ic = wx_here_icon(OPT_HAPPY_ITEMS);
         int w = 0;
         if (ic) { int iw = text_w(s_font_text24, ic); if (ctx) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, x, iw + 4, GTextAlignmentLeft); w = iw + 3; }
@@ -1463,7 +1548,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         return w + put(ctx, lb, b, s_fg, x + w);
     }
     case IT_WX_TEMP: {   // "6°" in the accent, "C" in the text colour
-        if (s_temp_val <= NO_TEMP) return 0;
+        if (s_temp_val <= NO_TEMP) return s_cond_buf[0] ? put(ctx, lb, "--", s_fg, x) : 0;   // too old, or none yet
         int tw = temp_w(s_temp_val);
         if (ctx) { GRect r = GRect(0, 0, x + tw, lb.size.h); draw_temp(ctx, r, s_temp_val); }
         return tw;
@@ -1586,14 +1671,15 @@ static void row_draw(Layer *layer, GContext *ctx, int r) {
     }
 }
 // The notifications row: the bell and the count, then the newest one's app (accent) and title,
-// cut at the row's end. Nothing until the phone has said how many there are.
+// cut at the row's end. Nothing until the phone has said how many there are; "--" when it may
+// not read them (-2).
 static void notif_update_proc(Layer *layer, GContext *ctx) {
-    if (s_notif_n < 0) return;
+    if (s_notif_n == -1) return;
     GRect lb = layer_get_bounds(layer);
-    char n[8]; snprintf(n, sizeof(n), "%d", s_notif_n);
+    char n[8]; num_text(n, sizeof(n), s_notif_n);
     int x = draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, 0, ICON_SMALL_W + 4, GTextAlignmentLeft) + 4;
     bool cnt = !(s_opts & OPT_NOTIF_NO_N);   // the count, or (without it) the colours swap below
-    if (cnt) x += put(ctx, lb, n, s_fg, x) + 6;
+    if (cnt || s_notif_n < 0) x += put(ctx, lb, n, s_fg, x) + 6;
     GRect tf = GRect(lb.size.w, 0, 0, lb.size.h);   // the title's strip: none until there is room
     if (s_notif_n > 0) {
         if (s_notif_app[0]) {   // drawn whole, cut by the row's edge (never "...")
@@ -1616,12 +1702,13 @@ static void nt_title_proc(Layer *layer, GContext *ctx) {
     draw_vc(ctx, b, s_notif_t, s_font_wx, SZ_WX, tc, -s_nt_scroll, s_nt_w + 6, GTextAlignmentLeft);
     if (s_nt_scroll) draw_vc(ctx, b, s_notif_t, s_font_wx, SZ_WX, tc, -s_nt_scroll + s_nt_w + CT_GAP, s_nt_w + 6, GTextAlignmentLeft);
 }
-// The text row: the 24 px font when it fits, else the 19 px one (cut at the row's end).
+// The text row: the 24 px font when it fits, else the 19 px one (scrolled by a Glance when longer still).
 static void text_update_proc(Layer *layer, GContext *ctx) {
+    s_mq[MQ_TEXT].w = 0;
     if (!s_text[0]) return;
     GRect lb = layer_get_bounds(layer);
-    bool big = text_w(s_font_text24, s_text) <= lb.size.w;
-    draw_vc(ctx, lb, s_text, big ? s_font_text24 : s_font_wx, big ? SZ_24 : SZ_WX, s_fg, 0, lb.size.w, GTextAlignmentLeft);
+    if (text_w(s_font_text24, s_text) <= lb.size.w) put(ctx, lb, s_text, s_fg, 0);
+    else mq_draw(ctx, lb, MQ_TEXT, s_text, 0, lb.size.w);
 }
 #define ROW_PROC(n) static void row##n##_proc(Layer *l, GContext *c) { row_draw(l, c, n); }
 ROW_PROC(0) ROW_PROC(1) ROW_PROC(2) ROW_PROC(3) ROW_PROC(4) ROW_PROC(5) ROW_PROC(6)
@@ -1712,6 +1799,31 @@ static int iso_week(const struct tm *t) {
     return w;
 }
 
+// When weather came: kept over a restart, written at most every half hour (flash wear).
+static void wx_stamp(uint32_t key, int *at) {
+    *at = (int)time(NULL);
+    if (!persist_exists(key) || abs(*at - (int)persist_read_int(key)) >= 1800) persist_write_int(key, *at);
+}
+// Weather past WX_MAX_AGE is forgotten (in memory only: the next reading brings it back).
+static void wx_expire(void) {
+    int now = (int)time(NULL);
+    if (now - s_wx_at > WX_MAX_AGE && (s_temp_val > NO_TEMP || s_aqi >= 0)) {
+        s_temp_val = NO_TEMP; s_aqi = -1;
+        if (s_wx_layer) layer_mark_dirty(s_wx_layer);
+        rows_dirty();
+    }
+    if (now - s_pl_at <= WX_MAX_AGE) return;
+    ZRow *z[MAX_Z + 1]; int n = 0;
+    for (int i = 0; i < s_nz; i++) z[n++] = &s_z[i];
+    z[n++] = &s_home;
+    for (int i = 0; i < n; i++) {   // the sun and moon follow the hour there; a weather icon goes
+        z[i]->temp = NO_TEMP;
+        if (z[i]->icon == 1 || z[i]->icon == 2) z[i]->icon = 255;
+        else if (z[i]->icon <= 11) z[i]->icon = 0;
+    }
+    for (int i = 0; i < s_nw; i++) { s_w[i].temp = NO_TEMP; s_w[i].icon = 0; }
+}
+
 static void update_time(bool full) {
     time_t now = time(NULL);
     struct tm *t = main_tm(now);   // the Main Clock's zone (local unless fixed); date and day too
@@ -1725,6 +1837,7 @@ static void update_time(bool full) {
     if (s_small_layer) layer_mark_dirty(s_small_layer);
     if (!full && (s_opts & OPT_COLON_BLINK) && secs_shown()) { zw_dirty(); rows_dirty(); }   // every colon blinks
     if (!full) return;
+    wx_expire();
     tz_check();
     strftime(s_dow_buf, sizeof(s_dow_buf), "%a", t);
     for (char *p = s_dow_buf; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
@@ -1897,6 +2010,7 @@ static void reconfigure(void) {
     }
     if (changed) {
         if (s_time_layer) layer_mark_dirty(s_time_layer);
+        if (s_small_layer) layer_mark_dirty(s_small_layer);
         rows_dirty();
     }
 }
@@ -1992,6 +2106,9 @@ static void outbox_failed_callback(DictionaryIterator *iter, AppMessageResult re
     if (dict_find(iter, MESSAGE_KEY_WATCH_TZ)) s_tz_unsent = true;
 }
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
+#if TT_DEV_STATE == 10
+    return;   // the made-up data stays
+#endif
     Tuple *tp;
     // The meeting warning before anything that redraws the time (which checks the buzzes): a lead
     // switched off never buzzes once more on the old one. A lead whose moment has passed counts
@@ -2056,7 +2173,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
     Tuple *temp = dict_find(iter, MESSAGE_KEY_TEMPERATURE);
     Tuple *cond = dict_find(iter, MESSAGE_KEY_CONDITIONS);
-    if (temp) pset_int(PK_TEMP, &s_temp_val, (int)temp->value->int32);
+    if (temp) { pset_int(PK_TEMP, &s_temp_val, (int)temp->value->int32); wx_stamp(PK_WX_AT, &s_wx_at); }
 #if !TT_STORE   // store screenshots keep the made-up rain
     if (cond) pset_str(PK_COND, s_cond_buf, sizeof(s_cond_buf), cond->value->cstring);
     if ((tp = dict_find(iter, MESSAGE_KEY_WX_ICON))) pset_int(PK_WXI, &s_wx_icon_i, (int)tp->value->uint8);
@@ -2071,6 +2188,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((tp = dict_find(iter, MESSAGE_KEY_STEPS_GOAL)) && pset_int(PK_SGOAL, &s_steps_goal, (int)tp->value->int32)) update_health();
     if ((tp = dict_find(iter, MESSAGE_KEY_ZROWS)) && tp->type == TUPLE_BYTE_ARRAY && zrows_parse(tp->value->data, tp->length)) {
         persist_store(PK_ZROWS, tp->value->data, tp->length);
+        wx_stamp(PK_PL_AT, &s_pl_at);   // the phone leaves old weather out itself
         update_time(true);   // a fixed Main Clock may have moved
     }
     if ((tp = dict_find(iter, MESSAGE_KEY_WROWS)) && tp->type == TUPLE_BYTE_ARRAY && wrows_parse(tp->value->data, tp->length)) {
@@ -2301,6 +2419,7 @@ static void apply_layout(void) {
     if (!strchr(s_layout, 'T')) { s_secs_active = false; s_secs_stopping = false; s_secs_zeros = 0; }   // the small clock ends a Glance's seconds
     compute_lines();
     compute_cut();
+    stop_mq_scroll();
     Layer *root = window_get_root_layer(s_window);
     int w = layer_get_bounds(root).size.w;
     Layer *all[] = { s_time_layer, s_small_layer, s_wx_layer, s_cal_layer, s_notif_layer, s_text_layer };
@@ -2413,6 +2532,7 @@ static void window_unload(Window *window) {
     layer_destroy(s_caltitle_layer);
     layer_destroy(s_cal_layer);
     stop_nt_scroll();
+    stop_mq_scroll();
     layer_destroy(s_nt_tl); s_nt_tl = NULL;
     layer_destroy(s_notif_layer); s_notif_layer = NULL;
     layer_destroy(s_text_layer); s_text_layer = NULL;
@@ -2430,6 +2550,8 @@ static void window_unload(Window *window) {
 
 static void load_persist(void) {
     if (persist_exists(PK_TEMP)) s_temp_val = persist_read_int(PK_TEMP);
+    s_wx_at = persist_exists(PK_WX_AT) ? persist_read_int(PK_WX_AT) : 0;   // unknown: old, until the phone sends it again
+    s_pl_at = persist_exists(PK_PL_AT) ? persist_read_int(PK_PL_AT) : 0;
     if (persist_exists(PK_COND)) persist_read_string(PK_COND, s_cond_buf, sizeof(s_cond_buf));
     if (persist_exists(PK_BADGE_I)) persist_read_string(PK_BADGE_I, s_badge_icon, sizeof(s_badge_icon));
     if (persist_exists(PK_BADGE_T)) persist_read_string(PK_BADGE_T, s_badge_txt, sizeof(s_badge_txt));

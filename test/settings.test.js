@@ -220,6 +220,11 @@ var q2 = xhrs.filter(function (x) { return /timezone=auto/.test(x.url); }).pop()
 sent = [];
 q2.answer({ current: { temperature_2m: 10, is_day: 1, weather_code: 0 }, utc_offset_seconds: 0 });
 var hz3 = sent.filter(function (d) { return d.ZROWS; })[0];
+var realNow = Date.now, freshIcon = tt.zrowsBytes()[8 + 13];
+Date.now = function () { return realNow() + 4 * 3600000; };
+var oldIcon = tt.zrowsBytes()[8 + 13];
+Date.now = realNow;
+check('a city weather reading 4 hours old is left out', freshIcon === 1 && oldIcon === 0, freshIcon + ' ' + oldIcon);
 check('time row without it keeps the sun', hz3 && hz3.ZROWS[8 + 13] === 1);
 check('happy face must be on or off', ask({ type: 'set', settings: (function () { var b = copy(hp); b.timeRows[0].happyClear = 'yes'; return b; })() }).ok === false &&
   ask({ type: 'set', settings: (function () { var b = copy(hp); b.weatherHere = { happyClear: 1 }; return b; })() }).ok === false);
@@ -615,7 +620,7 @@ var withN2 = copy(withK); withN2.layout = withN2.layout.replace('K', 'N');
 ask({ type: 'set', settings: withN2, preset: ask({ type: 'get' }).info.active });
 var ns2 = subs.filter(function (x) { return x.o.category === 'notifications' && x.live; })[0];
 sent = []; ns2.o.onError({ code: 'PERMISSION_DENIED', message: 'no' });
-check('notifications refused: cleared on the watch', sent.some(function (d) { return d.NOTIF_COUNT === -1 && d.NOTIF_TITLE === ''; }));
+check('notifications refused: -- on the watch', sent.some(function (d) { return d.NOTIF_COUNT === -2 && d.NOTIF_TITLE === ''; }));
 // automatic source: this build's server when it has one (the tests run with config.js when present)
 var hasServer = ask({ type: 'get' }).info.calendarServer;
 var calConf = {}; try { calConf = require('../src/pkjs/config'); } catch (e) { calConf = {}; }

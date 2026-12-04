@@ -270,6 +270,8 @@ function fnv1a(str) {
 // Weather and offsets by place, from the last batch fetch: key "lat,lon" -> { temp, day, code,
 // off }; zone offsets learned from replies (for zones TZ_RULES does not know), kept across restarts.
 var WX = {};
+var WX_MAX_AGE = 3 * 3600000;   // older weather is left out (the watch shows --)
+function wxOf(city) { var w = WX[placeKey(city)]; return w && Date.now() - w.at < WX_MAX_AGE ? w : null; }
 var placesGen = 0;   // only the newest places request may write its reply
 var TZ_OFF = {};
 try { TZ_OFF = JSON.parse(localStorage.getItem('tt_tz_off') || '{}') || {}; } catch (e) { TZ_OFF = {}; }
@@ -302,14 +304,14 @@ function happy(icon, r) { return icon === 1 && r.happyClear ? 10 : icon; }
 // A time row's icon: day/night (the city's real one, else by the hour on the watch: 255),
 // the weather icon, or none.
 function rowIcon(r) {
-  var w = r.city && WX[placeKey(r.city)];
+  var w = r.city && wxOf(r.city);
   if (r.icon === 'none') return 0;
   if (r.icon === 'dayOffset') return 254;   // the watch shows +1 / -1 there instead
   if (r.icon === 'weather') return w ? happy(weatherIcon(w.code, w.day), r) : 0;
   return w ? (w.day ? 1 : 2) : 255;
 }
 function rowTemp(r) {
-  var w = r.weather && r.icon !== 'dayOffset' && r.city && WX[placeKey(r.city)];
+  var w = r.weather && r.icon !== 'dayOffset' && r.city && wxOf(r.city);
   return w ? w.temp : NO_TEMP;
 }
 
@@ -341,7 +343,7 @@ function compactPlaces() { return SETTINGS.usedPlaces(CONFIG.slotRows).map(funct
 function wrowsBytes() {
   var all = CONFIG.weatherRows.concat(compactPlaces()), b = [all.length];
   all.forEach(function (r) {
-    var w = WX[placeKey(r.city)];
+    var w = wxOf(r.city);
     pushCode(b, r.code);
     b.push(w ? happy(weatherIcon(w.code, w.day), r) : 0);
     push16(b, w ? w.temp : NO_TEMP);
@@ -429,7 +431,7 @@ function fetchPlaces() {
       list.forEach(function (x, i) {
         if (!x || !x.current || i >= keys.length) return;
         WX[keys[i]] = { temp: Math.round(x.current.temperature_2m), day: !!x.current.is_day,
-                        code: x.current.weather_code, off: x.utc_offset_seconds, tz: x.timezone };
+                        code: x.current.weather_code, at: Date.now(), off: x.utc_offset_seconds, tz: x.timezone };
       });
       ps.forEach(function (p) { var w = WX[placeKey(p.city)]; if (w && typeof w.off === 'number' && w.tz === p.tz) TZ_OFF[p.tz] = w.off; });
       try { localStorage.setItem('tt_tz_off', JSON.stringify(TZ_OFF)); } catch (e) { /* ignore */ }
@@ -671,8 +673,8 @@ function syncNotificationSource() {
         onData: function (env) { sendNotifications(notificationDict(env)); },
         onError: function (e) {
           console.log('TT: notifications source ' + (e && e.code));
-          // no permission: nothing to show (not the last title that came in)
-          if (e && e.code === 'PERMISSION_DENIED') sendNotifications({ NOTIF_COUNT: -1, NOTIF_APP: '', NOTIF_TITLE: '' });
+          // no permission: the watch shows -- (not the last title that came in)
+          if (e && e.code === 'PERMISSION_DENIED') sendNotifications({ NOTIF_COUNT: -2, NOTIF_APP: '', NOTIF_TITLE: '' });
         } });
     } catch (e) { console.log('TT: notifications source unavailable ' + e); notifSub = null; }
   } else if (!want && notifSub) {
@@ -730,7 +732,8 @@ function masterTick() {
   var z = PZONE, rf = CONFIG.refresh || {};
   // the chosen weather and calendar intervals; overnight (slower, quiet) 2 and 4 times as long
   var w = rf.weather || 30, c = rf.calendar || 15;
-  IV.wx = [w, w * 2, w * 4]; IV.cal = [c, c * 2, c * 4];
+  IV.wx = [w, Math.min(w * 2, 120), Math.min(w * 4, 120)];   // never past 2 hours: weather 3 hours old shows as --
+  IV.cal = [c, c * 2, c * 4];
   if (due(lastTz, IV.tz[z]))  { sendZones(); lastTz = Date.now(); }
   if (due(lastWx, IV.wx[z]))  { fetchWeather(); lastWx = Date.now(); }
   // the phone's calendar and notifications move on every minute (cheap, no network); only a

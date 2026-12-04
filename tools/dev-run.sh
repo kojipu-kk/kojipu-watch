@@ -8,7 +8,7 @@
 # `pebble install` reuses it. Source TT_DEV_STATE is reset to 0 after each build, so the
 # build artifact carries the dev state while the tree stays clean.
 #
-#   tools/dev-run.sh [visual|headless] [STATE]   STATE = TT_DEV_STATE (0..6, 9=cycle; default 0)
+#   tools/dev-run.sh [visual|headless] [STATE]   STATE = TT_DEV_STATE (0..6, 9=cycle, 10=long texts; default 0)
 #   tools/dev-run.sh shot [name]                 screenshot the running emulator -> temp/
 #   tools/dev-run.sh stop                      stop the emulator
 set -uo pipefail
