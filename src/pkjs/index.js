@@ -208,10 +208,11 @@ function optionsBits() {
   var b = { auto: 0, '24': 1, '12': 2 }[CONFIG.units.clock];
   if (useFahrenheit()) b |= 0x004;
   if (monthFirst()) b |= 0x008;
-  b |= ({ glance: 0, off: 1, always: 2, status: 3 }[CONFIG.seconds]) << 4;
+  b |= ({ glance: 0, off: 1, always: 2 }[CONFIG.seconds]) << 4;
   var g = CONFIG.glance;
   if (!g.on) b |= 0x40000;
   if (CONFIG.dndIcon) b |= 0x040;
+  if (CONFIG.clockStatus) b |= 0x80000000;   // the sign bit: sent as a negative int32
   if (!g.buzz) b |= 0x080;
   if (!g.scroll) b |= 0x2000;
   // The live battery level and heart rate show in their slot items: with no row showing

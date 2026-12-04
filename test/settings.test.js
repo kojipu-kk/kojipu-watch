@@ -716,11 +716,14 @@ ask({ type: 'set', settings: wxFace, preset: ask({ type: 'get' }).info.active })
 check('a temperature item asks for the location', geoCalls === 1, String(geoCalls));
 
 // Status icons beside the large clock, and DND as an icon.
-var si = copy(ask({ type: 'get' }).info.settings); si.seconds = 'status'; si.dndIcon = true;
+var si = copy(ask({ type: 'get' }).info.settings); si.seconds = 'glance'; si.clockStatus = true; si.dndIcon = true;
 sent = []; var siR = ask({ type: 'set', settings: si, preset: ask({ type: 'get' }).info.active });
 var siD = sent.filter(function (x) { return x.OPTIONS !== undefined; })[0];
-check('status icons and the DND icon reach the watch', siR.ok && siD && (siD.OPTIONS & 0x30) === 0x30 && (siD.OPTIONS & 0x40) === 0x40, JSON.stringify(siR.errors || siD));
-check('both survive storage', reload(si).seconds === 'status' && reload(si).dndIcon === true);
+check('status icons and the DND icon reach the watch', siR.ok && siD && siD.OPTIONS < 0 && (siD.OPTIONS & 0x70) === 0x40, JSON.stringify(siR.errors || siD));
+check('both survive storage', reload(si).clockStatus === true && reload(si).dndIcon === true);
+var old202 = S.toRows(si); old202.seconds = 'status'; delete old202.clockStatus;
+old202 = S.loadFace(old202, tt.TZ_KNOWN, tt.BADGE_ICONS, tt.BASE).face;
+check('2.0.2 status choice becomes the switch', old202.seconds === 'glance' && old202.clockStatus === true);
 
 // The item beside the small Main Clock: sent with it, and not with the large one.
 var ck = copy(ask({ type: 'get' }).info.settings); ck.clockItem = 'battery';

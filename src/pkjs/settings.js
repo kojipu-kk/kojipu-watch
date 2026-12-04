@@ -64,7 +64,8 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 // ("auto" = from the phone or the watch). Settings saved before these existed still load.
 var OPTION_DEFAULTS = {
   units: { clock: 'auto', temp: 'auto', date: 'auto' },
-  seconds: 'glance',                    // beside the large time: 'off' | 'glance' (seconds during a Glance) | 'always' | 'status' (icons, no seconds)
+  seconds: 'glance',                    // 'off' | 'glance' (during a Glance) | 'always'
+  clockStatus: false,                   // Bluetooth lost and charging icons beside the large time while no seconds show
   dndIcon: false,                       // the Main Clock shows Do Not Disturb as an icon, not DND
   // Glance: what a wrist shake brings up, for `minutes` (1-3). `buzz` is the 1/2 buzz at :00
   // while the seconds show; `scroll` scrolls long text (calendar title, badge).
@@ -113,7 +114,7 @@ var OPTION_DEFAULTS = {
 };
 var CHOICES = {
   clock: ['auto', '24', '12'], temp: ['auto', 'C', 'F'], date: ['auto', 'DM', 'MD'],
-  seconds: ['off', 'glance', 'always', 'status'], glanceMinutes: [1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number']
+  seconds: ['off', 'glance', 'always'], glanceMinutes: [1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number']
 };
 
 // A copy with every missing option filled from OPTION_DEFAULTS (present values untouched).
@@ -124,6 +125,7 @@ function withDefaults(s) {
   if (o.units === undefined) o.units = {};
   if (plain(o.units)) ['clock', 'temp', 'date'].forEach(function (k) { if (o.units[k] === undefined) o.units[k] = OPTION_DEFAULTS.units[k]; });
   if (o.seconds === undefined) o.seconds = OPTION_DEFAULTS.seconds;
+  if (o.seconds === 'status') { o.seconds = 'glance'; o.clockStatus = true; }   // 2.0.2 had the icons as a seconds choice
   if (o.glance === undefined) o.glance = {};
   if (plain(o.glance)) {
     Object.keys(OPTION_DEFAULTS.glance).forEach(function (k) { if (o.glance[k] === undefined) o.glance[k] = OPTION_DEFAULTS.glance[k]; });
@@ -137,7 +139,7 @@ function withDefaults(s) {
   if (o.statusHide === undefined) o.statusHide = [];
   if (o.refresh === undefined) o.refresh = {};
   if (o.refresh && typeof o.refresh === 'object' && !isArray(o.refresh)) Object.keys(OPTION_DEFAULTS.refresh).forEach(function (k) { if (o.refresh[k] === undefined) o.refresh[k] = OPTION_DEFAULTS.refresh[k]; });
-  ['dndIcon', 'colonAccent', 'colonBlink', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
+  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
   if (o.textLabels === undefined) o.textLabels = [];
   ['clockItem', 'zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
   ['zoneItems', 'placeItems'].forEach(function (k) {   // fewer places than numbers: the rest from the defaults
@@ -267,7 +269,7 @@ function validate(s, tzRules, icons) {
   oneOf(s.timeAlign, CHOICES.timeAlign, 'timeAlign');
   oneOf(s.battery, CHOICES.battery, 'battery');
   if (typeof s.leadingZero !== 'boolean') err('leadingZero: on or off');
-  ['dndIcon', 'colonAccent', 'colonBlink', 'notifCount'].forEach(function (k) { if (typeof s[k] !== 'boolean') err(k + ': on or off'); });
+  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'notifCount'].forEach(function (k) { if (typeof s[k] !== 'boolean') err(k + ': on or off'); });
   if (!isArray(s.statusHide) || !s.statusHide.every(function (k, i) { return STATUS_ICONS.indexOf(k) >= 0 && s.statusHide.indexOf(k) === i; }))
     err('statusHide: some of ' + STATUS_ICONS.join(', '));
   var rf = s.refresh;
@@ -317,7 +319,7 @@ function normalize(s) {
     glance: { on: s.glance.on, minutes: s.glance.minutes, scroll: s.glance.scroll, battery: s.glance.battery,
               heartRate: s.glance.heartRate, buzz: s.glance.buzz },
     calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
-    leadingZero: s.leadingZero, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
+    leadingZero: s.leadingZero, clockStatus: s.clockStatus, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
     refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate }, calendarSource: s.calendarSource, text: s.text,
     zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi, clockItem: s.clockItem,
     weatherHere: { happyClear: s.weatherHere.happyClear }, weatherItems: { happyClear: s.weatherItems.happyClear },

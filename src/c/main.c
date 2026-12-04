@@ -44,7 +44,7 @@
 #define OPT_CLOCK_MASK   0x003   // 0 the watch's own setting, 1 24 h, 2 12 h
 #define OPT_FAHRENHEIT   0x004   // temperatures arrive in °F (pkjs asks Open-Meteo for them)
 #define OPT_MONTH_FIRST  0x008   // MM/DD instead of DD/MM
-#define OPT_SECS_MASK    0x030   // beside the large time: seconds 0 during a Glance, 1 off, 2 always; 3 status icons
+#define OPT_SECS_MASK    0x030   // seconds: 0 during a Glance, 1 off, 2 always
 #define OPT_SECS_SHIFT   4
 #define OPT_DND_ICON     0x040   // the Main Clock shows DND as its icon, not the letters
 #define OPT_NO_GLANCE    0x40000 // Glance off: a wrist shake does nothing (accel sensor unsubscribed)
@@ -72,11 +72,10 @@
 #define OPT_ST_NO_BT     0x10000000 // status icons: not Bluetooth lost
 #define OPT_ST_NO_DND    0x20000000 // status icons: not Do Not Disturb
 #define OPT_ST_NO_CHG    0x40000000 // status icons: not charging
-#define OPT_ALL          0x7FFFFFFF
+#define OPT_CLOCK_ST     0x80000000u // Bluetooth lost and charging icons beside the large time while no seconds show
 #define SECS_GLANCE 0
 #define SECS_OFF 1
 #define SECS_ALWAYS 2
-#define SECS_STATUS 3   // no seconds: Bluetooth lost and charging icons
 
 // Colour theme (COLORS bytes from pkjs, see src/pkjs/colors.js): background, text colour,
 // accent, and how the accent changes. The phone only ever sends readable combinations.
@@ -303,7 +302,7 @@ static bool s_secs_active = false;
 static int  s_secs_zeros = 0;         // :00 crossings seen since the shake
 static bool s_secs_stopping = false;  // last :00 shown — blank on the next tick
 static int  s_opts = OPT_COLON_ACC;   // OPTIONS bits (above); until the phone sends them, the default colon
-static int  secs_mode(void) { return (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; }
+static int  secs_mode(void) { int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m; }
 static int  glance_min(void) { int n = ((s_opts & OPT_G_LEN_MASK) >> OPT_G_LEN_SHIFT) + 1; return n > 3 ? 1 : n; }
 static bool is_12h(void) {
     int c = s_opts & OPT_CLOCK_MASK;
@@ -599,6 +598,9 @@ static void frame_update_proc(Layer *layer, GContext *ctx) {
 // ROW DRAW PROCS (all use the shared centering)
 // ============================================================================
 
+#if TT_DEV_STATE == 10
+static const char *s_dev_icon;
+#endif
 static void time_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     GFont big = s_font_time, sm = s_font_text24;
@@ -618,41 +620,36 @@ static void time_update_proc(Layer *layer, GContext *ctx) {
     const char *tb = s_time_buf[0] == ' ' ? s_time_buf + 1 : s_time_buf;
     int tw = mono_w(tb, dw, cw, gap);
     int x0 = (lb.size.w - (time_w + group_gap + secs_slot)) / 2;   // the left edge (8)
+    // One icon where the seconds would be, while none show: the first that applies of Bluetooth
+    // lost, DND and charging. AM/PM stays below it.
+    bool quiet = s_pzone == PZ_QUIET, st = (s_opts & OPT_CLOCK_ST) && (quiet || !secs_shown());
+    const char *icon = NULL;
+    if (st && !connection_service_peek_pebble_app_connection()) icon = ICON_BLUETOOTH;
+    else if (quiet) icon = (s_opts & OPT_DND_ICON) ? ICON_DND : NULL;
+    else if (st && battery_state_service_peek().is_charging) icon = ICON_CHARGING;
+#if TT_DEV_STATE == 10
+    icon = s_dev_icon;
+#endif
     if ((s_opts & OPT_CENTER) && (is_12h() || secs_mode() == SECS_OFF)) {
-        bool slot = is_12h() || secs_mode() != SECS_OFF || s_pzone == PZ_QUIET;
+        bool slot = is_12h() || secs_mode() != SECS_OFF || quiet || icon;
         x0 = (lb.size.w - (tw + (slot ? group_gap + secs_slot : 0))) / 2;
     }
 
     draw_mono(ctx, tb, big, x0, big_y, bh, dw, cw, gap, s_fg, colon_col());
     int sx = x0 + tw + group_gap;
-    bool quiet = s_pzone == PZ_QUIET;
     graphics_context_set_text_color(ctx, s_acc);
-    // Icons where the seconds would be, each only while it applies: one line, above DND or AM/PM;
-    // all three take two lines.
-    const char *icons[3]; int n = 0, x = sx;
-    if (secs_mode() == SECS_STATUS) {
-        if (TT_DEV_STATE == 10 || !connection_service_peek_pebble_app_connection()) icons[n++] = ICON_BLUETOOTH;
-        if (TT_DEV_STATE == 10 || battery_state_service_peek().is_charging) icons[n++] = ICON_CHARGING;
+    if (icon) {
+        graphics_draw_text(ctx, icon, sm, GRect(sx, is_12h() ? big_y + 7 : sm_y, secs_slot + 16, sh + 6),   // + 7: level with the digits' top
+                           GTextOverflowModeFill, GTextAlignmentLeft, NULL);
     }
-    bool dicon = quiet && (s_opts & OPT_DND_ICON);
-    if (dicon) icons[n++] = ICON_DND;
-    bool text = !dicon && (quiet || is_12h());
-    for (int i = 0; i < n; i++) {
-        int iw = text_w(sm, icons[i]), y = text ? big_y + 7 : sm_y;   // + 7: level with the digits' top
-        if (n == 3) y = i < 2 ? big_y + 5 : sm_y + 1;
-        if (i == 2) x = sx;
-        graphics_draw_text(ctx, icons[i], sm, GRect(x, y, iw + 4, sh + 6), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
-        x += iw + 4;
-    }
-    if (dicon) {   // drawn above
-    } else if (quiet) {
+    if (quiet && !icon) {
         // DND text in the small red font.
         GFont tf = s_font_wx;
         int th = digit_h(tf);
         graphics_context_set_text_color(ctx, s_acc);
         graphics_draw_text(ctx, "DND", tf, GRect(sx, big_y + (bh - th), secs_slot + 16, th + 6),
                            GTextOverflowModeFill, GTextAlignmentLeft, NULL);
-    } else if (secs_shown()) {
+    } else if (!quiet && secs_shown()) {
         // with the accent colon the seconds invert too (digits in the text colour, colon in the
         // accent): HH:MM:SS alternates
         if (s_opts & OPT_COLON_ACC) draw_mono(ctx, s_secs_buf, sm, sx, sm_y, sh, sdw, scw, sgap, s_fg, colon_col());
@@ -1186,13 +1183,14 @@ static void dev_apply_state(int st) {
 static void update_time(bool full);
 static void apply_layout(void);
 static void reconfigure(void);
-// then status icons beside the large clock: alone, with DND, with DND as an icon, with AM/PM
+// then the spot beside the large clock: Bluetooth lost, DND, DND as an icon, charging with AM/PM, seconds
 static void dev_status(void *data) {
     static int k = 0;
-    s_opts = (s_opts & ~(OPT_SECS_MASK | OPT_DND_ICON | OPT_CLOCK_MASK)) | (SECS_STATUS << OPT_SECS_SHIFT) | (k == 2 ? OPT_DND_ICON : 0) | (k == 3 ? 2 : 1);
-    s_pzone = k == 1 || k == 2 ? PZ_QUIET : PZ_NORMAL;
+    s_opts = (s_opts & ~(OPT_SECS_MASK | OPT_DND_ICON | OPT_CLOCK_MASK)) | OPT_CLOCK_ST | (k == 2 ? OPT_DND_ICON : 0) | (k == 3 ? 2 : 1);
+    s_pzone = k == 1 || k == 2 ? PZ_QUIET : PZ_NORMAL; s_secs_active = k == 4;
+    s_dev_icon = k == 0 ? ICON_BLUETOOTH : k == 2 ? ICON_DND : k == 3 ? ICON_CHARGING : NULL;
     update_time(true); layer_mark_dirty(s_time_layer);
-    k = (k + 1) % 4;
+    k = (k + 1) % 5;
     app_timer_register(5000, dev_status, NULL);
 }
 static void dev_big(void *data) {   // the large clock with seconds and a blinking colon
@@ -2086,7 +2084,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     // old-unit numbers before this message's own (new-unit) numbers land.
     if ((tp = dict_find(iter, MESSAGE_KEY_OPTIONS))) {
         int was = s_opts;
-        if (pset_int(PK_OPTS, &s_opts, (int)tp->value->int32 & OPT_ALL)) {
+        if (pset_int(PK_OPTS, &s_opts, (int)tp->value->int32)) {
             if ((was ^ s_opts) & OPT_FAHRENHEIT) {   // old numbers are in the other unit: clear them
                 pset_int(PK_TEMP, &s_temp_val, NO_TEMP);
                 // the rows' numbers come again in the new unit with the next ZROWS / WROWS
@@ -2493,7 +2491,7 @@ static void load_persist(void) {
     if (persist_exists(PK_COND)) persist_read_string(PK_COND, s_cond_buf, sizeof(s_cond_buf));
     if (persist_exists(PK_BADGE_I)) persist_read_string(PK_BADGE_I, s_badge_icon, sizeof(s_badge_icon));
     if (persist_exists(PK_BADGE_T)) persist_read_string(PK_BADGE_T, s_badge_txt, sizeof(s_badge_txt));
-    if (persist_exists(PK_OPTS)) s_opts = persist_read_int(PK_OPTS) & OPT_ALL;
+    if (persist_exists(PK_OPTS)) s_opts = persist_read_int(PK_OPTS);
     if (persist_exists(PK_ZROWS)) {
         uint8_t b[8 + (1 + MAX_Z) * ZROW_LEN];
         int len = persist_read_data(PK_ZROWS, b, sizeof(b));
