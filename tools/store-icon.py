@@ -9,10 +9,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLACK, WHITE, RED = (0, 0, 0), (255, 255, 255), (255, 0, 0)
+CUT = (255, 0, 255)   # marks the corners outside the frame
 CLOCK = [('09', WHITE), (':', RED), ('12', WHITE)]
 TOKYO = [('17', WHITE), (':', RED), ('12', WHITE)]
-# per size: clock font and its scale, font of the other rows, rain icon scale, frame line (and the
-# black edge outside it), corner radius
+# per size: clock font and its scale, font of the other rows, rain icon scale, frame line,
+# corner radius
 SIZES = {144: (19, 2, 24, 3, 2, 12), 80: (24, 1, 14, 2, 1, 7)}
 
 
@@ -63,17 +64,21 @@ def icon(size):
             join([text([('TYO', RED)], small), text(TOKYO, small)], size // 20)]
     im = Image.new('RGB', (size, size), BLACK)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((line, line, size - 1 - line, size - 1 - line), radius, outline=WHITE, width=line)
+    d.rounded_rectangle((0, 0, size - 1, size - 1), radius, outline=WHITE, width=line)
     # the free height is shared out evenly above and below every row
-    pad = (size - line * (len(rows) + 3) - sum(r.height for r in rows)) / (2 * len(rows))
-    y = float(2 * line)
+    pad = (size - line * (len(rows) + 1) - sum(r.height for r in rows)) / (2 * len(rows))
+    y = float(line)
     for i, r in enumerate(rows):
         if i:
-            d.rectangle((line, round(y), size - 1 - line, round(y) + line - 1), fill=WHITE)
+            d.rectangle((0, round(y), size - 1, round(y) + line - 1), fill=WHITE)
             y += line
         im.paste(r, ((size - r.width) // 2, round(y + pad)))
         y += r.height + 2 * pad
-    return im
+    for corner in ((0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)):
+        ImageDraw.floodfill(im, corner, CUT)   # outside the frame: transparent
+    out = im.convert('RGBA')
+    out.putdata([(0, 0, 0, 0) if p[:3] == CUT else p for p in out.getdata()])
+    return out
 
 
 if __name__ == '__main__':
