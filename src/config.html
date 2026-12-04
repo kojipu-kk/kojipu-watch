@@ -364,6 +364,7 @@
       <p class="hint" id="iconHint"></p>
       </div>
       <div id="grp-colon">
+      <label class="row"><span data-t="dndIcon">Do Not Disturb as an icon</span><input type="checkbox" class="toggle" id="optDndIcon"></label>
       <label class="row"><span data-t="colonAccent">Colon in the accent colour</span><input type="checkbox" class="toggle" id="optColonAcc"></label>
       <label class="row"><span data-t="colonBlink">Blinking colon while seconds show</span><input type="checkbox" class="toggle" id="optColonBlink"></label>
       <p class="hint" data-t="colonHint"></p>
@@ -379,7 +380,7 @@
       </div>
       <div id="grp-face">
       <label class="row"><span data-t="timeAlign">Large time</span><select id="optTimeAlign"></select></label>
-      <label class="row"><span data-t="seconds">Seconds</span><select id="optSeconds"></select></label>
+      <label class="row"><span data-t="seconds">Beside the time</span><select id="optSeconds"></select></label>
       <p class="hint" data-t="bigHint"></p>
       </div>
       <div id="grp-date">
@@ -503,7 +504,7 @@
       slotKinds: ['1 slot', '2 slots', '3 slots'], clockWhole: 'The Main Clock needs the whole row', noCompactFree: 'Its compact form is already on the face (or all are used): nothing changed.', compactNoFit: 'Its compact form does not fit beside the others in that many slots: nothing changed.', compactTime: 'City time', compactPlace: 'City weather', clockRight: 'Right', clockRightHint: 'Only items short enough to fit beside the time are listed.', groups: { time: 'Time and date', weather: 'Weather', health: 'Health', phone: 'Calendar and notifications', other: 'Other' }, dragRow: 'Drag to move this row (or use the arrow keys)', clearRow: 'Clear row', slotsLabel: 'Slots', moveUp: 'Move up', moveDown: 'Move down',
       rowsCrowded: function (r) { return 'Slot row ' + r.join(', ') + ' is too full with the sample values: an item that does not fit is left out on the watch.'; },
       units: 'Time and units', clock: 'Clock', temp: 'Temperature', date: 'Date', cityRows: 'City rows (12-hour)',
-      bigHint: "Seconds show only on the large Main Clock. The time can sit in the centre when there is room for it: with the 12-hour clock, or with seconds off.",
+      bigHint: "Status icons take the place of the seconds: Bluetooth lost and charging, each only while it applies. The time can sit in the centre when there is room for it: with the 12-hour clock, or with nothing beside it.",
       timeAlign: 'Large time', battery: 'Battery',
       
       notTaken: function (d) { return 'Not saved: the watchface did not accept the change, so nothing changed. Details: ' + d; },
@@ -526,7 +527,7 @@
       colorsHint: "Only accents that are easy to read on this background are offered. Pick another background to see others.", allAccent: 'All text in the accent colour',
       happyClear: 'Happy face for clear weather',
       glanceMore: 'Glance settings', glanceOnlyShown: 'Battery level and live heart rate are offered only when a row on the face shows that item.',
-      taps: 'Glance and buzzes', seconds: 'Seconds', glance: 'Glance (shake your wrist)', glanceLen: 'Glance length',
+      taps: 'Glance and buzzes', seconds: 'Beside the time', glance: 'Glance (shake your wrist)', glanceLen: 'Glance length',
       gScroll: 'Scroll long text', gBattery: 'Battery level', gHeart: 'Live heart rate', tickBuzz: 'Buzz at each new minute',
       minutes: function (n) { return n === 1 ? '1 minute' : n + ' minutes'; },
       meetLead: 'Warning before it starts', meetLeads: function (n) { return n ? n + ' min' : 'None'; },
@@ -586,14 +587,14 @@
         watch: "Nothing to fetch or measure."
       },
       notifCount: 'Show the count',
-      leadingZero: 'Leading zero (09:05)', colonAccent: 'Colon in the accent colour', colonBlink: 'Blinking colon while seconds show', showIcon: 'Show the icon', iconOff: function (l) { return 'When off, it shows ' + l + ' instead.'; }, colonHint: "These apply to every time on the face: the Main Clock, time rows and compact times. The colon blinks only while seconds are showing.",
+      leadingZero: 'Leading zero (09:05)', dndIcon: 'Do Not Disturb as an icon', colonAccent: 'Colon in the accent colour', colonBlink: 'Blinking colon while seconds show', showIcon: 'Show the icon', iconOff: function (l) { return 'When off, it shows ' + l + ' instead.'; }, colonHint: "These apply to every time on the face: the Main Clock, time rows and compact times. The colon blinks only while seconds are showing.",
       tapsHint: "Shake your wrist to start a Glance. It ends by itself after the length you choose, and the seconds then run on to the next full minute. The minute buzz needs the large Main Clock to show seconds during a Glance.",
       opt: {
         clock: { auto: 'From the watch', '24': '24-hour', '12': '12-hour' },
         temp: { auto: 'From the phone', C: '°C', F: '°F' },
         date: { auto: 'From the phone', DM: 'Day first (29/11)', MD: 'Month first (11/29)' },
         cityRows: { weather: 'Day/night and temperature', ampm: 'AM/PM' },
-        seconds: { off: 'Off', glance: 'During a Glance', always: 'Always (more battery)' },
+        seconds: { off: 'Nothing', glance: 'Seconds during a Glance', always: 'Seconds, always (more battery)', status: 'Status icons' },
         timeAlign: { left: 'Left', center: 'Centred' },
         battery: { icon: 'Icon', number: 'Percentage' },
         mode: { fixed: 'One colour', hourly: 'New colour every hour', daytime: 'By time of day', temperature: 'By outside temperature',
@@ -653,7 +654,7 @@
       slotKinds: ['1 スロット', '2 スロット', '3 スロット'], clockWhole: 'メイン時計は行全体を使います', noCompactFree: '小さい形はすでにフェイスにあります（またはすべて使用中）。変更していません。', compactNoFit: '小さい形がそのスロット数では入りません。変更していません。', compactTime: '都市の時刻', compactPlace: '都市の天気', clockRight: '右', clockRightHint: '時刻の横に収まる短い項目だけが表示されます。', groups: { time: '時刻と日付', weather: '天気', health: 'ヘルスケア', phone: '予定と通知', other: 'その他' }, dragRow: 'ドラッグして行を移動（矢印キーでも移動できます）', clearRow: '行を空にする', slotsLabel: 'スロット', moveUp: '上へ', moveDown: '下へ',
       rowsCrowded: function (r) { return 'スロット行 ' + r.join('、') + ' はサンプル値では収まりません。入りきらない項目はウォッチでは表示されません。'; },
       units: '時刻と単位', clock: '時計', temp: '気温', date: '日付', cityRows: '都市の行（12 時間制）',
-      bigHint: "秒は大きなメイン時計にだけ表示されます。12時間表示のとき、または秒をオフにしたときは、時刻を中央に置けます。",
+      bigHint: "ステータスアイコンは秒の代わりに表示されます（Bluetooth 切断と充電中、該当するときだけ）。12時間表示のとき、または横に何も表示しないときは、時刻を中央に置けます。",
       timeAlign: '大きな時刻', battery: 'バッテリー',
       
       notTaken: function (d) { return '保存されませんでした。ウォッチフェイスが変更を受け付けなかったため、何も変わっていません。詳細：' + d; },
@@ -676,7 +677,7 @@
       colorsHint: '背景の上で読みやすいアクセントだけを表示しています。背景を変えると、使える色も変わります。', allAccent: 'すべての文字をアクセントカラーにする',
       happyClear: '晴れの日はスマイル',
       glanceMore: 'グランスの設定', glanceOnlyShown: 'バッテリー残量と心拍数のリアルタイム表示は、その項目をフェイスの行に表示しているときだけ選べます。',
-      taps: 'グランスと振動', seconds: '秒', glance: 'グランス（手首を振る）', glanceLen: 'グランスの長さ',
+      taps: 'グランスと振動', seconds: '時刻の横', glance: 'グランス（手首を振る）', glanceLen: 'グランスの長さ',
       gScroll: '長いテキストをスクロール', gBattery: 'バッテリー残量', gHeart: '心拍数のリアルタイム表示', tickBuzz: '分が変わるときに振動',
       minutes: function (n) { return n + ' 分'; },
       meetLead: '開始前の通知', meetLeads: function (n) { return n ? n + ' 分前' : 'なし'; },
@@ -736,14 +737,14 @@
         watch: "取得も測定もしないので、負担はありません。"
       },
       notifCount: '件数を表示',
-      leadingZero: '先頭のゼロ（09:05）', colonAccent: 'コロンをアクセントカラーにする', colonBlink: '秒の表示中はコロンを点滅', showIcon: 'アイコンを表示', iconOff: function (l) { return 'オフにすると ' + l + ' と表示します。'; }, colonHint: "フェイス上のすべての時刻（メイン時計、時刻の行、小さい時刻）に適用されます。コロンの点滅は秒が表示されているときだけです。",
+      leadingZero: '先頭のゼロ（09:05）', dndIcon: 'おやすみモードをアイコンで表示', colonAccent: 'コロンをアクセントカラーにする', colonBlink: '秒の表示中はコロンを点滅', showIcon: 'アイコンを表示', iconOff: function (l) { return 'オフにすると ' + l + ' と表示します。'; }, colonHint: "フェイス上のすべての時刻（メイン時計、時刻の行、小さい時刻）に適用されます。コロンの点滅は秒が表示されているときだけです。",
       tapsHint: "手首を振るとグランスが始まり、選んだ長さが過ぎると自動で終わります（秒は次の分まで表示が続きます）。毎分の振動には、大きなメイン時計がグランス中に秒を表示している必要があります。",
       opt: {
         clock: { auto: 'ウォッチに合わせる', '24': '24 時間制', '12': '12 時間制' },
         temp: { auto: 'スマートフォンに合わせる', C: '°C', F: '°F' },
         date: { auto: 'スマートフォンに合わせる', DM: '日/月（29/11）', MD: '月/日（11/29）' },
         cityRows: { weather: '昼夜アイコンと気温', ampm: 'AM/PM' },
-        seconds: { off: 'オフ', glance: 'グランス中', always: '常時（バッテリー消費増）' },
+        seconds: { off: 'なし', glance: '秒（グランス中）', always: '秒（常時、バッテリー消費増）', status: 'ステータスアイコン' },
         timeAlign: { left: '左揃え', center: '中央揃え' },
         battery: { icon: 'アイコン', number: 'パーセント' },
         mode: { fixed: '1 色', hourly: '1 時間ごとに変える', daytime: '時間帯で変える', temperature: '外の気温で変える',
@@ -1868,6 +1869,8 @@
         var slot = '';
         if (s.seconds === 'always') slot = mono(24, ':56', h, slotX, s.colonAccent ? '' : 'acc', 'acc').replace(/top:-?\d+px/g, 'top:' + smTop + 'px');
         else if (p.h12) slot = '<span class="f19 acc" style="top:' + (bigTop + FB[48][0] + FB[48][1] - FB[19][0] - FB[19][1]) + 'px;left:' + slotX + 'px">PM</span>';
+        // the sample: both icons, above AM/PM when it shows
+        if (s.seconds === 'status') slot += '<span class="f24 acc" style="top:' + (p.h12 ? bigTop + FB[48][0] - FB[24][0] : smTop) + 'px;left:' + slotX + 'px;display:flex;gap:4px"><i style="font-style:normal">\uE100</i><i style="font-style:normal">\uE101</i></span>';
         return mono(48, big, h, x0, '', s.colonAccent ? 'acc' : '') + slot;
       }
       case 'L': return wxHTML('', s.weatherHere.happyClear ? GLYPH.happy : GLYPH.sun, 'Clear', p, h);
@@ -2380,7 +2383,7 @@
         s.statusHide = l; markDirty();
       };
     });
-    $('optColonAcc').checked = !!s.colonAccent; $('optColonBlink').checked = !!s.colonBlink;
+    $('optDndIcon').checked = !!s.dndIcon; $('optColonAcc').checked = !!s.colonAccent; $('optColonBlink').checked = !!s.colonBlink;
     var ik = $('optItemIcon').getAttribute('data-kind');
     if (ik) { $('optItemIcon').checked = iconOn(ik); $('iconHint').textContent = t('iconOff')(KIND_LETTERS[ik]); }
     glanceState();
@@ -2393,7 +2396,7 @@
     var on = s.glance.on;
     ['optGlanceLen', 'optGScroll'].forEach(function (id) { $(id).disabled = !on; });
     // the battery level and live heart rate show in their slot items: only when a row has one
-    var shown = [].concat.apply([], s.slotRows);
+    var shown = usedItems();
     // only offered where they can work: the item in a row, the minute buzz with the large clock's Glance seconds
     $('gBatteryRow').hidden = shown.indexOf('battery') < 0;
     $('gHeartRow').hidden = shown.indexOf('heartRate') < 0;
@@ -2417,6 +2420,7 @@
   $('optMeetLead').onchange = function () { s.meetingLead = +this.value; markDirty(); };
   $('optLeadZero').onchange = function () { s.leadingZero = this.checked; markDirty(); };
   $('optColonAcc').onchange = function () { s.colonAccent = this.checked; markDirty(); };
+  $('optDndIcon').onchange = function () { s.dndIcon = this.checked; markDirty(); };
   $('optColonBlink').onchange = function () { s.colonBlink = this.checked; markDirty(); };
   $('optCalSource').onchange = function () {
     s.calendarSource = this.value; markDirty(); renderOptions();
@@ -2653,7 +2657,7 @@
     if (n.timeAlign === undefined) n.timeAlign = d.timeAlign;
     if (n.battery === undefined) n.battery = d.battery;
     if (n.leadingZero === undefined) n.leadingZero = d.leadingZero;
-    ['colonAccent', 'colonBlink'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
+    ['dndIcon', 'colonAccent', 'colonBlink'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
     if (!Array.isArray(n.textLabels)) n.textLabels = [];
     if (n.calendarSource === undefined) n.calendarSource = d.calendarSource || 'auto';
     if (n.text === undefined) n.text = d.text || '';
