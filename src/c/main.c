@@ -92,6 +92,7 @@
 #define PK_SGOAL     44   // steps goal (0: a typical day)
 #define PK_TEXT      45   // the text complication's text
 #define PK_HR_PERIOD 46   // heart rate sample period outside a Glance (s, 0: the system's)
+#define PK_CLOCK_IT  50   // the item beside the small Main Clock
 #define PK_WX_AT     48   // when the weather here last came (epoch s)
 #define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
@@ -199,7 +200,12 @@ static int32_t s_sz_off[MAX_SZ] = { -0x7fffffff, -0x7fffffff, -0x7fffffff, -0x7f
 static int s_cd_at = 0;                    // countdown target (epoch s), 0 none
 static char s_cd_lbl[4] = "";
 static int s_steps_goal = 0;               // 0: a typical day
-static void rows_dirty(void) { for (int i = 0; i < MAX_ROWS; i++) if (s_row_layer[i]) layer_mark_dirty(s_row_layer[i]); }
+static Layer *s_small_layer;
+static int s_clock_item = 0;   // the item to the right of the small Main Clock (0 none)
+static void rows_dirty(void) {
+    for (int i = 0; i < MAX_ROWS; i++) if (s_row_layer[i]) layer_mark_dirty(s_row_layer[i]);
+    if (s_small_layer && s_clock_item) layer_mark_dirty(s_small_layer);
+}
 static int s_line[SLOTS + 1];            // y of each slot's top line; s_line[SLOTS] = bottom edge
 static int line_y(int i) { return s_line[i]; }
 static void compute_lines(void) {
@@ -230,11 +236,11 @@ static void persist_store(uint32_t key, const uint8_t *data, int len);
 static void zrows_save(void);
 static void wrows_save(void);
 static void apply_layout(void);
-static void badge_attach(void);
 static bool in_layout(char c) { return strchr(s_layout, c) != NULL; }
 // Is this item on a slot row of the face? The k-th 'H' in the layout shows row k.
 static bool item_shown(int id) {
     int k = 0;
+    if (id == s_clock_item && in_layout('M')) return true;
     for (int i = 0; i < SLOTS && k < MAX_ROWS; i++) {
         if (s_layout[i] != 'H') continue;
         for (int j = 0; j < 3; j++) if (s_rows[k][j] == id) return true;
@@ -252,7 +258,7 @@ static Window *s_window;
 static Layer *s_frame_layer;
 static Layer *s_time_layer;
 static Layer *s_wx_layer;
-static Layer *s_z_layer[MAX_Z], *s_w_layer[MAX_W], *s_small_layer;
+static Layer *s_z_layer[MAX_Z], *s_w_layer[MAX_W];
 static Layer *s_cal_layer;
 static Layer *s_notif_layer, *s_text_layer;   // the notifications row (N), the text row (X)
 // The phone's notifications (Android): how many are in its shade (-1: not known), the newest
@@ -262,15 +268,10 @@ static int s_hr_period = 0;   // heart rate sample period outside a Glance (s; 0
 static int s_notif_n = -1;
 static char s_notif_app[16] = "", s_notif_t[40] = "";
 static char s_text[32] = "";   // the text complication's text
-// The notification's title: its own clipped layer, scrolled by a Glance like the meeting title.
-static Layer *s_nt_tl = NULL;
-static int s_nt_w = 0, s_nt_scroll = 0;
-static AppTimer *s_nt_timer = NULL;
-static uint64_t s_nt_started = 0;
-
-// Texts a Glance scrolls when they do not fit: the text row and the weather labels. Their width
+// Texts a Glance scrolls when they do not fit: the text row, the weather labels, the notification's
+// title and the badge (the meeting's title has its own carousel). Their width
 // and room are measured when they are drawn (0: not on the face).
-enum { MQ_TEXT, MQ_HERE, MQ_PLACE, MQ_N = MQ_PLACE + MAX_W };
+enum { MQ_TEXT, MQ_HERE, MQ_NOTIF, MQ_BADGE, MQ_PLACE, MQ_N = MQ_PLACE + MAX_W };
 static struct { int w, room, off; bool done; } s_mq[MQ_N];
 static AppTimer *s_mq_timer = NULL;
 static uint64_t s_mq_started = 0;
@@ -316,12 +317,6 @@ static bool is_12h(void) {
 static bool secs_shown(void) { return strchr(s_layout, 'T') && (s_secs_active || secs_mode() == SECS_ALWAYS); }   // the small Main Clock has none
 static char s_ampm[3] = "AM";
 static char s_badge_icon[8] = "", s_badge_txt[52] = "";   // text: up to 50 (it scrolls)  // badge, from pkjs config (none by default)
-// Badge text wider than its room: shown clipped in its own sub-layer (a child of the slot
-// row that shows the badge, s_badge_row), scrolled by a Glance.
-static Layer *s_badge_tl;
-static int s_badge_row = -1;              // the row layer holding s_badge_tl, -1 none
-static int s_bd_w = 0, s_bd_scroll = 0;   // text width, scroll offset (0 = at rest)
-static AppTimer *s_bd_timer = NULL;
 #define BD_MARGIN 1                       // clear space either side of the badge, past the 4 px item gap
 static char s_cond_buf[12] = "";
 static char s_time_buf[6] = "00:00";
@@ -362,9 +357,7 @@ static int  s_tmr_s = 0;               static char s_tmr_t[40] = "";
 
 // Calendar title rendered in its own clipped sub-layer: the layer bounds hard-cut
 // the text (no ellipsis, no wrap) and a Glance scrolls the text's x smoothly.
-static Layer *s_caltitle_layer;
 static char   s_ct_text[40] = "";          // title text shown in the sub-layer
-static GColor s_ct_col;                     // its colour
 static int    s_ct_areaw = 0;               // visible width of the title area (px)
 static int    s_ct_textw = 0;               // full pixel width of the text
 static bool   s_scrolling = false;
@@ -561,9 +554,10 @@ static int mono_w(const char *str, int dw, int sw, int gap) {
 static bool secs_shown(void);
 // The colon of every time on the face: the text colour or the accent; while the seconds show
 // and blinking is on, gone on odd seconds.
-static bool s_colon_odd = false;   // the second on show is odd (set with it, each tick)
+static bool s_colon_off = false;   // blinking: the second half of each second
+static AppTimer *s_colon_timer = NULL;
 static GColor colon_col(void) {
-    if ((s_opts & OPT_COLON_BLINK) && secs_shown() && s_pzone != PZ_QUIET && s_colon_odd) return s_bg;
+    if ((s_opts & OPT_COLON_BLINK) && secs_shown() && s_pzone != PZ_QUIET && s_colon_off) return s_bg;
     return (s_opts & OPT_COLON_ACC) ? s_acc : s_fg;
 }
 // A meeting's "HH:MM": with the accent colon on, its colon takes the other colour (the time
@@ -609,15 +603,6 @@ static void frame_update_proc(Layer *layer, GContext *ctx) {
 // ============================================================================
 // ROW DRAW PROCS (all use the shared centering)
 // ============================================================================
-
-// The badge text: drawn at the scroll offset, with a wrap-around copy while scrolling; the
-// sub-layer's bounds clip it at the pixel edge (no ellipsis).
-static void badge_text_proc(Layer *layer, GContext *ctx) {
-    GRect b = layer_get_bounds(layer);
-    draw_vc(ctx, b, s_badge_txt, s_font_badge, SZ_WX, s_fg, -s_bd_scroll, s_bd_w + 6, GTextAlignmentLeft);
-    if (s_bd_scroll)
-        draw_vc(ctx, b, s_badge_txt, s_font_badge, SZ_WX, s_fg, -s_bd_scroll + s_bd_w + CT_GAP, s_bd_w + 6, GTextAlignmentLeft);
-}
 
 static void time_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
@@ -686,14 +671,15 @@ static const char *wx_here_icon(int happy_opt) {
 
 static int put(GContext *ctx, GRect lb, const char *t, GColor col, int x);   // below
 // Text in `room` px from x, cut at the room's edge and scrolled by a Glance when it is longer.
-// Draw it before its neighbours: the cut is background painted over what reaches past the room.
-static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, int x, int room) {
-    int w = text_w(s_font_wx, s);
+// Draw it before its neighbours: the cut is background painted over what reaches past the room
+// (a layer's own left edge is no use: the firmware draws a letter it cuts 32 px too far left).
+static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, GFont f, GColor col, int x, int room) {
+    int w = text_w(f, s);
     s_mq[k].w = w; s_mq[k].room = room;
     if (w <= room) s_mq[k].off = 0;
     int off = s_mq[k].off;
-    draw_vc(ctx, lb, s, s_font_wx, SZ_WX, s_fg, x - off, w + 6, GTextAlignmentLeft);
-    if (off) draw_vc(ctx, lb, s, s_font_wx, SZ_WX, s_fg, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
+    draw_vc(ctx, lb, s, f, SZ_WX, col, x - off, w + 6, GTextAlignmentLeft);
+    if (off) draw_vc(ctx, lb, s, f, SZ_WX, col, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
     if (w <= room) return;
     int y = lb.size.h / 2 - 10;   // the text's height only: the row's line stays
     graphics_context_set_fill_color(ctx, s_bg);
@@ -703,7 +689,7 @@ static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, int x, int ro
 // The temperature always shows whole at the right; the condition takes the room before it.
 static void wx_line(GContext *ctx, GRect lb, int k, int x, const char *cond, int temp) {
     int room = lb.size.w - temp_w(temp) - text_w(s_font_wx, " ") - x;
-    if (cond[0] && room >= 24) mq_draw(ctx, lb, k, cond, x, room);
+    if (cond[0] && room >= 24) mq_draw(ctx, lb, k, cond, s_font_wx, s_fg, x, room);
     else s_mq[k].w = 0;
     draw_temp(ctx, lb, temp);
 }
@@ -822,14 +808,25 @@ static struct tm *main_tm(time_t now) {
 }
 
 // The small Main Clock: one row, HH:MM (+ AM/PM in 12 h, or DND), no city prefix.
+static int item_draw(GContext *ctx, GRect lb, int id, int x);   // below
+static int badge_draw(GContext *ctx, GRect lb, int x, int w);
 static void small_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     GFont f = s_font_text24;
     const char *tb = s_time_buf[0] == ' ' ? s_time_buf + 1 : s_time_buf;
     int dw = digit_w(f), cw = colon_w(f), gap = 1;
     int ty = vy(f, SZ_24, lb.size.h), th = digit_h(f);
-    draw_mono(ctx, tb, f, 0, ty, th, dw, cw, gap, s_fg, colon_col());
     const char *tag = s_pzone == PZ_QUIET ? "DND" : is_12h() ? s_ampm : NULL;   // as on the large one
+    int id = s_clock_item;
+    if (id) {   // its item at the right edge, left out when it does not fit (the badge clips); first, as the badge paints beside itself
+        int room = lb.size.w - mono_w(tb, dw, cw, gap) - (tag ? 4 + text_w(s_font_wx, tag) : 0) - 4, w = item_draw(NULL, lb, id, 0);
+        bool glance = s_glance;
+        if (id == IT_BATT && w > room) { s_glance = false; w = item_draw(NULL, lb, id, 0); }   // no room for a Glance's level: as at rest
+        if (id == IT_BADGE) badge_draw(ctx, lb, lb.size.w - (w < room ? w : room), w < room ? w : room);
+        else if (w <= room) item_draw(ctx, lb, id, lb.size.w - w);
+        s_glance = glance;
+    }
+    draw_mono(ctx, tb, f, 0, ty, th, dw, cw, gap, s_fg, colon_col());
     if (tag) draw_vc(ctx, lb, tag, s_font_wx, SZ_WX, s_acc, mono_w(tb, dw, cw, gap) + 4, 44, GTextAlignmentLeft);
 }
 
@@ -854,48 +851,30 @@ static void fmt_hm(char *out, int sz, int epoch) {
 // current scroll offset; the layer bounds clip it at the exact pixel edge — no
 // ellipsis, no wrap, every pixel of the area used. Box is wider than the text so
 // Fill never truncates (that's the only thing that makes Fill add a "…").
-static void caltitle_update_proc(Layer *layer, GContext *ctx) {
-    if (s_ct_text[0] == 0) return;
-    GRect b = layer_get_bounds(layer);
-    int y = vy(s_font_wx, SZ_WX, b.size.h), h = digit_h(s_font_wx);
-    graphics_context_set_text_color(ctx, s_ct_col);
-    // Box is EXACTLY the text width — the text fills it with no spare room, so Fill
-    // can neither truncate nor add a "…"; the sub-layer bounds clip what overflows.
-    graphics_draw_text(ctx, s_ct_text, s_font_wx,
-        GRect(-s_ct_scroll_px, y, s_ct_textw, h),
-        GTextOverflowModeFill, GTextAlignmentLeft, NULL);
-    if (s_scrolling) {   // wrap-around copy slides in from the right after a gap
-        graphics_draw_text(ctx, s_ct_text, s_font_wx,
-            GRect(-s_ct_scroll_px + s_ct_textw + CT_GAP, y, s_ct_textw, h),
-            GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+static void clear_caltitle(void) { s_ct_text[0] = 0; s_ct_textw = 0; }
+// The title in [x, x + areaw], cut there (as mq_draw does it) on the row's own background. Text
+// that changed starts at rest. Draw the time after it.
+static void draw_caltitle(GContext *ctx, GRect lb, const char *title, GColor col, GColor bg, int x, int areaw) {
+    if (strncmp(s_ct_text, title, sizeof(s_ct_text) - 1) != 0) {
+        strncpy(s_ct_text, title, sizeof(s_ct_text) - 1);
+        s_ct_text[sizeof(s_ct_text) - 1] = 0;
+        s_scrolling = false; s_ct_scroll_px = 0;
     }
-}
-
-// Place the title sub-layer over [x, x+areaw] in the row and load it with text.
-// Resets the scroll when the text changes.
-static int  s_ct_x = -1;          // last frame x applied to the sub-layer
-static bool s_ct_col_set = false; // has s_ct_col ever been written?
-
-static void setup_caltitle(const char *title, GColor col, int x, int areaw) {
-    bool text_changed = (strcmp(s_ct_text, title) != 0);
-    bool geom_changed = (x != s_ct_x || areaw != s_ct_areaw);
-    bool col_changed  = (!s_ct_col_set || !gcolor_equal(col, s_ct_col));
-    // Called from inside cal_update_proc: a no-op call must stay a NO-OP, or every
-    // paint schedules the next one.
-    if (!text_changed && !geom_changed && !col_changed) return;
-
-    strncpy(s_ct_text, title, sizeof(s_ct_text) - 1);
-    s_ct_text[sizeof(s_ct_text) - 1] = 0;
-    s_ct_col = col; s_ct_col_set = true;
-    s_ct_areaw = areaw; s_ct_x = x;
-    s_ct_textw = text_w(s_font_wx, title);
-    if (text_changed) { s_scrolling = false; s_ct_scroll_px = 0; }
-    if (geom_changed) layer_set_frame(s_caltitle_layer, GRect(x, 0, areaw, 28));
-    layer_mark_dirty(s_caltitle_layer);
-}
-
-static void clear_caltitle(void) {
-    if (s_ct_text[0]) { s_ct_text[0] = 0; layer_mark_dirty(s_caltitle_layer); }
+    s_ct_areaw = areaw; s_ct_textw = text_w(s_font_wx, s_ct_text);
+    int w = lb.size.w;
+    draw_vc(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px, s_ct_textw + 6, GTextAlignmentLeft);
+    if (s_scrolling) draw_vc(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px + s_ct_textw + CT_GAP, s_ct_textw + 6, GTextAlignmentLeft);
+    if (s_ct_textw <= areaw) return;
+    int y = lb.size.h / 2 - 8, h = 16;   // the text's height only: the row's lines and round corners stay
+    graphics_context_set_fill_color(ctx, gcolor_equal(bg, GColorClear) ? s_bg : bg);
+    graphics_fill_rect(ctx, GRect(3, y, x - 3, h), 0, GCornerNone);
+    if (x + areaw < w - 3) graphics_fill_rect(ctx, GRect(x + areaw, y, w - 3 - x - areaw, h), 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, s_bg);   // past the frame
+    graphics_fill_rect(ctx, GRect(0, y, 2, h), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(w - 2, y, 2, h), 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, s_fg);   // and the frame's own lines
+    graphics_fill_rect(ctx, GRect(2, y, 1, h), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(w - 3, y, 1, h), 0, GCornerNone);
 }
 
 static void cal_update_proc(Layer *layer, GContext *ctx) {
@@ -958,14 +937,15 @@ static void cal_update_proc(Layer *layer, GContext *ctx) {
         // in-event: title (white) left, end time (black) right-aligned
         int wt = text_w(f, hm);
         int rx = lb.size.w - XI - wt;
-        setup_caltitle(title, ncol, XI, rx - XI - 6);
+        draw_caltitle(ctx, lb, title, ncol, bg, XI, rx - XI - 6);
         draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, rx);
     } else {
-        int w = draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, XI);
+        int w = draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, XI);   // its width; drawn again over the title's cut
         int tx = XI + w + text_w(f, " ");
         // Title clips at the fill's right edge (col w-4), not XI inset — otherwise the
         // text vanishes into a gap before the visible (white-fill) edge.
-        setup_caltitle(title, ncol, tx, lb.size.w - tx - 3);
+        draw_caltitle(ctx, lb, title, ncol, bg, tx, lb.size.w - tx - 3);
+        draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, XI);
     }
 }
 
@@ -996,13 +976,13 @@ static void scroll_finish(void) {
     s_ct_scroll_px = 0;
     if (s_scroll_repeats > 1 || another_pass(s_ct_started)) {   // another pass requested, or the Glance has time
         if (s_scroll_repeats > 1) s_scroll_repeats--;
-        if (s_caltitle_layer) layer_mark_dirty(s_caltitle_layer);
+        if (s_cal_layer) layer_mark_dirty(s_cal_layer);
         s_ct_started = now_ms() + 1000;
         s_scroll_timer = app_timer_register(1000, scroll_phaseA, NULL);   // a second at rest between passes
         return;
     }
     s_scroll_repeats = 0; s_scrolling = false; // copy is now where the original starts
-    if (s_caltitle_layer) layer_mark_dirty(s_caltitle_layer);
+    if (s_cal_layer) layer_mark_dirty(s_cal_layer);
 }
 static void scroll_to_C(void *data) {          // after the 1s pause
     s_scroll_timer = app_timer_register(CT_FPS_MS, scroll_phaseC, NULL);
@@ -1012,7 +992,7 @@ static void scroll_phaseC(void *data) {
     int endC = s_ct_textw + CT_GAP;            // wrap-around copy reaches x = 0
     s_ct_scroll_px += CT_PX;
     if (s_ct_scroll_px >= endC) { scroll_finish(); return; }
-    if (s_caltitle_layer) layer_mark_dirty(s_caltitle_layer);
+    if (s_cal_layer) layer_mark_dirty(s_cal_layer);
     s_scroll_timer = app_timer_register(CT_FPS_MS, scroll_phaseC, NULL);
 }
 static void scroll_phaseA(void *data) {
@@ -1022,11 +1002,11 @@ static void scroll_phaseA(void *data) {
     s_ct_scroll_px += CT_PX;
     if (s_ct_scroll_px >= endA) {
         s_ct_scroll_px = endA;
-        if (s_caltitle_layer) layer_mark_dirty(s_caltitle_layer);
+        if (s_cal_layer) layer_mark_dirty(s_cal_layer);
         s_scroll_timer = app_timer_register(1000, scroll_to_C, NULL);  // 1s pause
         return;
     }
-    if (s_caltitle_layer) layer_mark_dirty(s_caltitle_layer);
+    if (s_cal_layer) layer_mark_dirty(s_cal_layer);
     s_scroll_timer = app_timer_register(CT_FPS_MS, scroll_phaseA, NULL);
 }
 
@@ -1045,55 +1025,6 @@ static void start_title_scroll_n(int repeats) {
 }
 static void start_title_scroll(void) { start_title_scroll_n(1); }
 
-// One pass of the badge text: slides left until its wrap-around copy sits where it started.
-static uint64_t s_bd_started = 0;
-static void badge_scroll_step(void *data) {
-    s_bd_timer = NULL;
-    // Checked here, not at the shake: by now the row has redrawn with its Glance widths
-    // (the battery number can take room from the badge).
-    if (s_bd_scroll == 0 && (s_badge_row < 0 || s_bd_w <= layer_get_frame(s_badge_tl).size.w)) return;
-    s_bd_scroll += CT_PX;
-    if (s_bd_scroll >= s_bd_w + CT_GAP) {
-        s_bd_scroll = 0;
-        if (another_pass(s_bd_started)) {                    // the Glance has time for another pass
-            s_bd_started = now_ms() + 1000;
-            s_bd_timer = app_timer_register(1000, badge_scroll_step, NULL);
-        }
-    } else s_bd_timer = app_timer_register(CT_FPS_MS, badge_scroll_step, NULL);
-    layer_mark_dirty(s_badge_tl);
-}
-static void start_badge_scroll(void) {
-    if (s_bd_timer || !s_badge_tl || s_badge_row < 0) return;
-    s_bd_started = now_ms() + 300;
-    s_bd_timer = app_timer_register(300, badge_scroll_step, NULL);
-}
-static void stop_badge_scroll(void) {
-    if (s_bd_timer) { app_timer_cancel(s_bd_timer); s_bd_timer = NULL; }
-    s_bd_scroll = 0;
-}
-// The notification title's passes during a Glance, like the badge's.
-static void nt_scroll_step(void *data) {
-    s_nt_timer = NULL;
-    if (!s_nt_tl) return;
-    int fw = layer_get_frame(s_nt_tl).size.w;   // no room for the title at all (a long app name): nothing to scroll
-    if (s_nt_scroll == 0 && (s_notif_n <= 0 || layer_get_hidden(s_notif_layer) || fw <= 0 || s_nt_w <= fw)) return;
-    s_nt_scroll += CT_PX;
-    if (s_nt_scroll >= s_nt_w + CT_GAP) {
-        s_nt_scroll = 0;
-        if (another_pass(s_nt_started)) { s_nt_started = now_ms() + 1000; s_nt_timer = app_timer_register(1000, nt_scroll_step, NULL); }
-    } else s_nt_timer = app_timer_register(CT_FPS_MS, nt_scroll_step, NULL);
-    layer_mark_dirty(s_nt_tl);
-}
-static void start_nt_scroll(void) {
-    if (s_nt_timer || !s_nt_tl) return;
-    s_nt_started = now_ms() + 300;
-    s_nt_timer = app_timer_register(300, nt_scroll_step, NULL);
-}
-static void stop_nt_scroll(void) {
-    if (s_nt_timer) { app_timer_cancel(s_nt_timer); s_nt_timer = NULL; }
-    s_nt_scroll = 0;
-}
-
 // One pass of every text that does not fit (mq_draw), each at its own length; the next pass
 // starts when the longest is done.
 static void mq_step(void *data) {
@@ -1105,8 +1036,8 @@ static void mq_step(void *data) {
         if (s_mq[k].done) continue;
         s_mq[k].off += CT_PX;
         if (s_mq[k].off >= s_mq[k].w + CT_GAP) { s_mq[k].off = 0; s_mq[k].done = true; } else moving = true;
-        Layer *l = k == MQ_TEXT ? s_text_layer : k == MQ_HERE ? s_wx_layer : s_w_layer[k - MQ_PLACE];
-        if (l) layer_mark_dirty(l);
+        Layer *l = k == MQ_TEXT ? s_text_layer : k == MQ_HERE ? s_wx_layer : k == MQ_NOTIF ? s_notif_layer : k >= MQ_PLACE ? s_w_layer[k - MQ_PLACE] : NULL;
+        if (l) layer_mark_dirty(l); else rows_dirty();   // the badge: its slot row, or beside the small clock
     }
     if (moving) { s_mq_timer = app_timer_register(CT_FPS_MS, mq_step, NULL); return; }
     for (int k = 0; k < MQ_N; k++) s_mq[k].done = false;
@@ -1179,7 +1110,7 @@ static void on_activity(void) {
     wake_seconds();
     if (!(s_opts & OPT_G_NO_SCROLL)) {
         s_scroll_deadline = now_ms() + (uint64_t)glance_min() * 60000 - GLANCE_SCROLL_MARGIN_MS;
-        start_title_scroll(); start_badge_scroll(); start_nt_scroll(); start_mq_scroll();
+        start_title_scroll(); start_mq_scroll();
     }
     if (!(s_opts & OPT_G_NO_BATT)) {      // battery level beside the icon, charging or not
         s_glance = true;
@@ -1234,16 +1165,25 @@ static void dev_apply_state(int st) {
 }
 #if TT_DEV_STATE == 10
 // Long texts and missing data: a Glance after 20 s, then (25 s later) old weather, no
-// notification permission and DND. The phone's messages are ignored.
+// notification permission and DND, then the large clock blinking. The phone's messages are ignored.
 static void update_time(bool full);
+static void apply_layout(void);
+static void reconfigure(void);
+static void dev_big(void *data) {   // the large clock with seconds and a blinking colon
+    strcpy(s_layout, "TTLZNKHE"); s_opts |= OPT_COLON_BLINK | (SECS_ALWAYS << OPT_SECS_SHIFT);
+    apply_layout(); reconfigure(); update_time(true);
+}
 static void dev_phase(void *data) {
     if (!data) { on_activity(); app_timer_register(25000, dev_phase, s_text); return; }
     s_wx_at = s_pl_at = (int)time(NULL) - WX_MAX_AGE - 60;
     s_notif_n = -2; s_notif_app[0] = s_notif_t[0] = 0; s_pzone = PZ_QUIET;
     update_time(true); zw_dirty(); layer_mark_dirty(s_notif_layer);
+    app_timer_register(20000, dev_big, NULL);
 }
 static void dev_long(void) {
-    strcpy(s_layout, "MXLWWNZE"); strcpy(s_text, "CALL MUM AT SEVEN TODAY");
+    strcpy(s_layout, "MXLWZNKH"); s_clock_item = IT_BATT;
+    strcpy(s_badge_icon, ICON_HEART); strcpy(s_badge_txt, "A LONG BADGE TEXT");
+    s_nxt_s = (int)time(NULL) + 7200; s_nxt_e = s_nxt_s + 1800; strcpy(s_nxt_t, "TEAM STANDUP AND PLANNING"); strcpy(s_text, "CALL MUM AT SEVEN TODAY");
     strcpy(s_cond_buf, "Overcast"); s_temp_val = 18; s_wx_icon_i = 3;
     s_notif_n = 3; strcpy(s_notif_app, "MAIL"); strcpy(s_notif_t, "DINNER AT 8?");
     s_nw = 2; s_nz = 1;
@@ -1330,22 +1270,19 @@ static void hm_dur(char *b, int sz, int secs) {   // a duration as h:mm, "--" wh
 
 // The badge: accent icon (1 px lower, so the 12-row heart and the 10-row text share one
 // centre line) + small text. Measured at its full width; drawn into `w` px, the text in
-// s_badge_tl, clipped there and scrolled by a Glance when it does not fit.
+// cut at its room and scrolled by a Glance when it does not fit. Draw it before its neighbours (mq_draw).
 static int badge_icon_w(void) { return s_badge_icon[0] ? text_w(s_font_text24, s_badge_icon) : 0; }
 static int badge_draw(GContext *ctx, GRect lb, int x, int w) {
     int hw = badge_icon_w(), igap = hw ? 3 : 0;
-    s_bd_w = text_w(s_font_badge, s_badge_txt);
-    if (!ctx) return hw + igap + s_bd_w;
-    if (w < hw) hw = igap = 0;     // no room even for the icon: draw nothing over the neighbours
+    if (!ctx) return hw + igap + text_w(s_font_badge, s_badge_txt);
+    s_mq[MQ_BADGE].w = 0;
+    if (w < hw) return w;          // no room even for the icon: draw nothing over the neighbours
+    if (w > hw + igap) mq_draw(ctx, lb, MQ_BADGE, s_badge_txt, s_font_badge, s_fg, x + hw + igap, w - hw - igap);
     if (hw) {
         GRect lbi = lb;
         lbi.size.h += 2;           // vy() centres on the height: 2 px taller = 1 px lower
         draw_vc(ctx, lbi, s_badge_icon, s_font_text24, SZ_24, s_acc, x, hw + 4, GTextAlignmentLeft);
     }
-    int tw = w < badge_icon_w() ? 0 : w - hw - igap;
-    GRect tf = GRect(x + hw + igap, 0, tw > 0 ? tw : 0, lb.size.h);
-    GRect cur = layer_get_frame(s_badge_tl);
-    if (!grect_equal(&tf, &cur)) layer_set_frame(s_badge_tl, tf);   // only on a real change: a no-op paint stays a no-op
     return w;
 }
 
@@ -1654,21 +1591,17 @@ static void row_draw(Layer *layer, GContext *ctx, int r) {
         int room = bi == 1 ? W - others - (wd[0] ? 4 : 0) - (wd[2] ? 4 : 0) - 2 * BD_MARGIN : W - others - n * 4;
         if (room < 0) room = 0;
         if (wd[bi] > room) wd[bi] = room;
-        GRect z = GRect(0, 0, 0, lb.size.h), cur = layer_get_frame(s_badge_tl);
-        if (!grect_equal(&z, &cur)) layer_set_frame(s_badge_tl, z);   // until it is drawn below
     }
     int wl = wd[0], wm = wd[1], wr = wd[2];
     int xr = W - wr;
     if (it[0] && wl + (wr ? wr + 4 : 0) > W) wr = 0;   // left and right collide: the left one wins
-    if (it[0]) { if (bi == 0) badge_draw(ctx, lb, 0, wl); else item_draw(ctx, lb, it[0], 0); }
-    if (it[2] && wr) { if (bi == 2) badge_draw(ctx, lb, xr, wr); else item_draw(ctx, lb, it[2], xr); }
     // The middle one is centred in the space between, and left out when it does not fit.
     int gl = wl ? wl + 4 : 0, gr = wr ? xr - 4 : W;
-    if (wm > 0 && wm <= gr - gl) {
-        // +1 for the badge: widths are advances, so its ink would sit 1 px left of centre
-        int x = gl + (gr - gl - wm) / 2 + (bi == 1 ? 1 : 0);
-        if (bi == 1) badge_draw(ctx, lb, x, wm); else item_draw(ctx, lb, it[1], x);
-    }
+    if (wm > gr - gl) wm = 0;
+    // +1 for the badge: widths are advances, so its ink would sit 1 px left of centre
+    int xs[3] = { 0, gl + (gr - gl - wm) / 2 + (bi == 1 ? 1 : 0), xr }, ws[3] = { wl, wm, wr };
+    if (bi >= 0 && ws[bi] > 0) badge_draw(ctx, lb, xs[bi], ws[bi]);   // first: it paints the background beside itself
+    for (int j = 0; j < 3; j++) if (j != bi && it[j] && ws[j] > 0) item_draw(ctx, lb, it[j], xs[j]);
 }
 // The notifications row: the bell and the count, then the newest one's app (accent) and title,
 // cut at the row's end. Nothing until the phone has said how many there are; "--" when it may
@@ -1677,30 +1610,17 @@ static void notif_update_proc(Layer *layer, GContext *ctx) {
     if (s_notif_n == -1) return;
     GRect lb = layer_get_bounds(layer);
     char n[8]; num_text(n, sizeof(n), s_notif_n);
-    int x = draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, 0, ICON_SMALL_W + 4, GTextAlignmentLeft) + 4;
-    bool cnt = !(s_opts & OPT_NOTIF_NO_N);   // the count, or (without it) the colours swap below
-    if (cnt || s_notif_n < 0) x += put(ctx, lb, n, s_fg, x) + 6;
-    GRect tf = GRect(lb.size.w, 0, 0, lb.size.h);   // the title's strip: none until there is room
-    if (s_notif_n > 0) {
-        if (s_notif_app[0]) {   // drawn whole, cut by the row's edge (never "...")
-            int aw = text_w(s_font_wx, s_notif_app);
-            draw_vc(ctx, lb, s_notif_app, s_font_wx, SZ_WX, cnt ? s_acc : s_fg, x, aw + 6, GTextAlignmentLeft);
-            x += aw + text_w(s_font_wx, " ");
-        }
-        if (s_notif_t[0] && x < lb.size.w) tf = GRect(x, 0, lb.size.w - x, lb.size.h);
-    }
-    s_nt_w = text_w(s_font_wx, s_notif_t);
-    if (!s_nt_tl) return;
-    GRect cur = layer_get_frame(s_nt_tl);
-    if (!grect_equal(&tf, &cur)) layer_set_frame(s_nt_tl, tf);
-}
-// The title at its scroll offset, whole (no "..."), with a wrap-around copy while scrolling.
-static void nt_title_proc(Layer *layer, GContext *ctx) {
-    if (!s_notif_t[0] || s_notif_n <= 0) return;
-    GRect b = layer_get_bounds(layer);
-    GColor tc = (s_opts & OPT_NOTIF_NO_N) ? s_acc : s_fg;   // colours alternate: without the count, the title is the accent
-    draw_vc(ctx, b, s_notif_t, s_font_wx, SZ_WX, tc, -s_nt_scroll, s_nt_w + 6, GTextAlignmentLeft);
-    if (s_nt_scroll) draw_vc(ctx, b, s_notif_t, s_font_wx, SZ_WX, tc, -s_nt_scroll + s_nt_w + CT_GAP, s_nt_w + 6, GTextAlignmentLeft);
+    bool cnt = !(s_opts & OPT_NOTIF_NO_N);   // the count, or (without it) the colours swap
+    int xn = text_w(s_font_text24, ICON_BELL) + 4;
+    int xa = xn + (cnt || s_notif_n < 0 ? put(NULL, lb, n, s_fg, 0) + 6 : 0);
+    bool app = s_notif_n > 0 && s_notif_app[0];
+    int xt = xa + (app ? text_w(s_font_wx, s_notif_app) + text_w(s_font_wx, " ") : 0);
+    s_mq[MQ_NOTIF].w = 0;
+    if (s_notif_n > 0 && s_notif_t[0] && xt < lb.size.w)   // the title takes the rest of the row
+        mq_draw(ctx, lb, MQ_NOTIF, s_notif_t, s_font_wx, cnt ? s_fg : s_acc, xt, lb.size.w - xt);
+    if (app) draw_vc(ctx, lb, s_notif_app, s_font_wx, SZ_WX, cnt ? s_acc : s_fg, xa, text_w(s_font_wx, s_notif_app) + 6, GTextAlignmentLeft);
+    draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, 0, ICON_SMALL_W + 4, GTextAlignmentLeft);
+    if (cnt || s_notif_n < 0) put(ctx, lb, n, s_fg, xn);
 }
 // The text row: the 24 px font when it fits, else the 19 px one (scrolled by a Glance when longer still).
 static void text_update_proc(Layer *layer, GContext *ctx) {
@@ -1708,7 +1628,7 @@ static void text_update_proc(Layer *layer, GContext *ctx) {
     if (!s_text[0]) return;
     GRect lb = layer_get_bounds(layer);
     if (text_w(s_font_text24, s_text) <= lb.size.w) put(ctx, lb, s_text, s_fg, 0);
-    else mq_draw(ctx, lb, MQ_TEXT, s_text, 0, lb.size.w);
+    else mq_draw(ctx, lb, MQ_TEXT, s_text, s_font_wx, s_fg, 0, lb.size.w);
 }
 #define ROW_PROC(n) static void row##n##_proc(Layer *l, GContext *c) { row_draw(l, c, n); }
 ROW_PROC(0) ROW_PROC(1) ROW_PROC(2) ROW_PROC(3) ROW_PROC(4) ROW_PROC(5) ROW_PROC(6)
@@ -1799,6 +1719,19 @@ static int iso_week(const struct tm *t) {
     return w;
 }
 
+// A blinking colon shows for the first half of each second.
+static void colon_half(void *data) {
+    s_colon_timer = NULL; s_colon_off = true;
+    if (s_time_layer) layer_mark_dirty(s_time_layer);
+    zw_dirty(); rows_dirty();
+}
+static void colon_sync(void) {
+    if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
+    s_colon_off = false;
+    if (!(s_opts & OPT_COLON_BLINK) || !secs_shown() || s_pzone == PZ_QUIET) return;
+    int ms = (int)(now_ms() % 1000);
+    if (ms >= 500) s_colon_off = true; else s_colon_timer = app_timer_register(500 - ms, colon_half, NULL);
+}
 // When weather came: kept over a restart, written at most every half hour (flash wear).
 static void wx_stamp(uint32_t key, int *at) {
     *at = (int)time(NULL);
@@ -1832,7 +1765,7 @@ static void update_time(bool full) {
     if (s_main_mode == MAIN_FIXED && s_main_off == OFF_UNKNOWN) strcpy(s_time_buf, "--:--");   // its offset is on the way
     strcpy(s_ampm, t->tm_hour >= 12 ? "PM" : "AM");
     strftime(s_secs_buf, sizeof(s_secs_buf), ":%S", t);
-    s_colon_odd = t->tm_sec & 1;   // the colon follows the seconds shown, not the moment of a redraw
+    colon_sync();
     if (s_time_layer) layer_mark_dirty(s_time_layer);
     if (s_small_layer) layer_mark_dirty(s_small_layer);
     if (!full && (s_opts & OPT_COLON_BLINK) && secs_shown()) { zw_dirty(); rows_dirty(); }   // every colon blinks
@@ -2141,9 +2074,8 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
             if (s_opts & (OPT_NO_GLANCE | OPT_G_NO_SCROLL)) {            // stop any scroll in flight
                 if (s_scroll_timer) { app_timer_cancel(s_scroll_timer); s_scroll_timer = NULL; }
                 s_scroll_repeats = 0; s_scrolling = false; s_ct_scroll_px = 0;
-                stop_badge_scroll(); stop_nt_scroll();
+                stop_mq_scroll();
                 if (s_cal_layer) layer_mark_dirty(s_cal_layer);
-                if (s_badge_tl) layer_mark_dirty(s_badge_tl);
             }
             reconfigure();                           // tick rate and shake sensor follow
             zw_dirty();
@@ -2159,8 +2091,15 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if (ol != (int)tp->length || memcmp(old, tp->value->data, tp->length) != 0)
             if (persist_write_data(PK_ROWS, tp->value->data, tp->length) < 0) persist_delete(PK_ROWS);
         if (!item_shown(IT_HR) && s_hr_live) hr_live_set(false);
-        badge_attach();
+        s_mq[MQ_BADGE].w = 0;   // measured again where it shows now
         rows_dirty();
+        update_health();
+    }
+    if ((tp = dict_find(iter, MESSAGE_KEY_CLOCK_ITEM)) && tp->value->int32 >= 0 && tp->value->int32 <= IT_MAX &&
+        pset_int(PK_CLOCK_IT, &s_clock_item, (int)tp->value->int32)) {
+        s_mq[MQ_BADGE].w = 0;
+        if (!item_shown(IT_HR) && s_hr_live) hr_live_set(false);
+        if (s_small_layer) layer_mark_dirty(s_small_layer);
         update_health();
     }
     if ((tp = dict_find(iter, MESSAGE_KEY_COLORS)) && tp->type == TUPLE_BYTE_ARRAY) {
@@ -2200,8 +2139,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     // The phone resends the badge on every zone sync: only new text stops a scroll.
     if ((tp = dict_find(iter, MESSAGE_KEY_BADGE_TEXT)) &&
         pset_str(PK_BADGE_T, s_badge_txt, sizeof(s_badge_txt), tp->value->cstring)) {
-        stop_badge_scroll();
-        if (s_badge_tl) layer_mark_dirty(s_badge_tl);
+        s_mq[MQ_BADGE].off = 0;
     }
     const char *lv;
     if ((tp = dict_find(iter, MESSAGE_KEY_LAYOUT)) && tp->type == TUPLE_CSTRING &&
@@ -2226,7 +2164,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if ((tp = dict_find(iter, MESSAGE_KEY_NOTIF_APP)) && tp->type == TUPLE_CSTRING && strncmp(s_notif_app, tp->value->cstring, sizeof(s_notif_app) - 1)) { strncpy(s_notif_app, tp->value->cstring, sizeof(s_notif_app) - 1); nchg = true; }
         if ((tp = dict_find(iter, MESSAGE_KEY_NOTIF_TITLE)) && tp->type == TUPLE_CSTRING && strncmp(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1)) { strncpy(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1); nchg = true; }
 #endif
-        if (nchg) { stop_nt_scroll(); if (s_notif_layer) layer_mark_dirty(s_notif_layer); rows_dirty(); }   // a new title starts at rest
+        if (nchg) { s_mq[MQ_NOTIF].off = 0; if (s_notif_layer) layer_mark_dirty(s_notif_layer); rows_dirty(); }   // a new title starts at rest
         if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
 #if defined(PBL_HEALTH)
             if (!s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
@@ -2400,20 +2338,6 @@ static void layout_upgrade(char *l) {
     }
 }
 // The badge's text layer goes with the slot row that shows the badge (or nowhere).
-static void badge_attach(void) {
-    int k = 0, at = -1;
-    for (int i = 0; i < SLOTS && k < MAX_ROWS && at < 0; i++) {
-        if (s_layout[i] != 'H') continue;
-        for (int j = 0; j < 3; j++) if (s_rows[k][j] == IT_BADGE) at = k;
-        k++;
-    }
-    if (at == s_badge_row || !s_badge_tl) return;
-    stop_badge_scroll();
-    layer_remove_from_parent(s_badge_tl);
-    if (at >= 0) layer_add_child(s_row_layer[at], s_badge_tl);
-    s_badge_row = at;
-}
-
 // Put every complication's layers into the slot the layout gives it; hide the rest.
 static void apply_layout(void) {
     if (!strchr(s_layout, 'T')) { s_secs_active = false; s_secs_stopping = false; s_secs_zeros = 0; }   // the small clock ends a Glance's seconds
@@ -2465,7 +2389,6 @@ static void apply_layout(void) {
         s_scrolling = false; s_ct_scroll_px = 0;
     }
     if (!item_shown(IT_HR) && s_hr_live) hr_live_set(false);   // heart rate removed: sensor off
-    badge_attach();
     update_health();
     layer_mark_dirty(s_frame_layer);
 }
@@ -2487,10 +2410,6 @@ static void window_load(Window *window) {
     fm_register(s_font_badge);
 
     s_frame_layer = mk_layer(b, frame_update_proc, root);
-    s_badge_tl = layer_create(GRect(0, 0, 0, 28));
-    layer_set_clips(s_badge_tl, true);         // hard-clip long text to its room
-    layer_set_update_proc(s_badge_tl, badge_text_proc);
-    s_badge_row = -1;                          // badge_attach() puts it into its slot row
     s_time_layer  = mk_layer(GRect(0, 30, w, 55), time_update_proc, root);
     s_wx_layer    = mk_layer(GRect(8, 85, w - 16, 28), wx_update_proc, root);
     s_small_layer = mk_layer(GRect(8, 30, w - 16, 28), small_update_proc, root);
@@ -2500,16 +2419,7 @@ static void window_load(Window *window) {
     for (int i = 0; i < MAX_W; i++) s_w_layer[i] = mk_layer(GRect(8, 141, w - 16, 28), wp[i], root);
     s_cal_layer   = mk_layer(GRect(0, 169, w, 28), cal_update_proc, root);
     s_notif_layer = mk_layer(GRect(8, 169, w - 16, 28), notif_update_proc, root);
-    s_nt_tl = layer_create(GRect(0, 0, 0, 28));
-    layer_set_clips(s_nt_tl, true);   // the title is cut at the strip's edge, never "..."
-    layer_set_update_proc(s_nt_tl, nt_title_proc);
-    layer_add_child(s_notif_layer, s_nt_tl);
     s_text_layer  = mk_layer(GRect(8, 169, w - 16, 28), text_update_proc, root);
-    // title sub-layer (overflow:hidden + scroll), clipped to its own bounds
-    s_caltitle_layer = layer_create(GRect(8, 0, 100, 28));
-    layer_set_clips(s_caltitle_layer, true);   // hard-clip the scroll to the title area
-    layer_set_update_proc(s_caltitle_layer, caltitle_update_proc);
-    layer_add_child(s_cal_layer, s_caltitle_layer);
     LayerUpdateProc row_procs[MAX_ROWS] = { row0_proc, row1_proc, row2_proc, row3_proc, row4_proc, row5_proc, row6_proc };
     for (int i = 0; i < MAX_ROWS; i++) s_row_layer[i] = mk_layer(GRect(8, 197, w - 16, 28), row_procs[i], root);
     apply_layout();                  // move everything into the slots of s_layout
@@ -2521,19 +2431,14 @@ static void window_load(Window *window) {
 
 static void window_unload(Window *window) {
     layer_destroy(s_frame_layer);
-    stop_badge_scroll();
-    layer_remove_from_parent(s_badge_tl);
-    layer_destroy(s_badge_tl); s_badge_tl = NULL; s_badge_row = -1;
+    if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
     layer_destroy(s_time_layer);
     layer_destroy(s_wx_layer);
     layer_destroy(s_small_layer); s_small_layer = NULL;
     for (int i = 0; i < MAX_Z; i++) { layer_destroy(s_z_layer[i]); s_z_layer[i] = NULL; }
     for (int i = 0; i < MAX_W; i++) { layer_destroy(s_w_layer[i]); s_w_layer[i] = NULL; }
-    layer_destroy(s_caltitle_layer);
     layer_destroy(s_cal_layer);
-    stop_nt_scroll();
     stop_mq_scroll();
-    layer_destroy(s_nt_tl); s_nt_tl = NULL;
     layer_destroy(s_notif_layer); s_notif_layer = NULL;
     layer_destroy(s_text_layer); s_text_layer = NULL;
     for (int i = 0; i < MAX_ROWS; i++) { layer_destroy(s_row_layer[i]); s_row_layer[i] = NULL; }
@@ -2550,6 +2455,7 @@ static void window_unload(Window *window) {
 
 static void load_persist(void) {
     if (persist_exists(PK_TEMP)) s_temp_val = persist_read_int(PK_TEMP);
+    if (persist_exists(PK_CLOCK_IT)) s_clock_item = persist_read_int(PK_CLOCK_IT);
     s_wx_at = persist_exists(PK_WX_AT) ? persist_read_int(PK_WX_AT) : 0;   // unknown: old, until the phone sends it again
     s_pl_at = persist_exists(PK_PL_AT) ? persist_read_int(PK_PL_AT) : 0;
     if (persist_exists(PK_COND)) persist_read_string(PK_COND, s_cond_buf, sizeof(s_cond_buf));

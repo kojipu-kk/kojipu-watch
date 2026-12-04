@@ -67,7 +67,8 @@
       "NOTIF_TITLE",
       "TEXT",
       "HR_PERIOD",
-      "MEET_LEAD"
+      "MEET_LEAD",
+      "CLOCK_ITEM"
     ],
     "resources": {
       "media": [

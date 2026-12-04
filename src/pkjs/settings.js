@@ -101,6 +101,7 @@ var OPTION_DEFAULTS = {
     { code: 'SYD', tz: 'Australia/Sydney', city: { name: 'Sydney', lat: -33.8688, lon: 151.2093 } }
   ],
   countdown: { label: '', at: '' },     // label up to 3 characters; at 'YYYY-MM-DDTHH:MM' phone time ('' none)
+  clockItem: '',                        // the item to the right of the small Main Clock ('' none; not a compact time or place)
   stepsGoal: 0,                         // steps a day, or 0: a typical day on this watch
   aqi: 'eu',                            // air quality scale: 'eu' (European AQI) or 'us' (US AQI)
   // A happy face instead of the sun on a clear day: the weather row, and the weather slot items
@@ -137,7 +138,7 @@ function withDefaults(s) {
   if (o.refresh && typeof o.refresh === 'object' && !isArray(o.refresh)) Object.keys(OPTION_DEFAULTS.refresh).forEach(function (k) { if (o.refresh[k] === undefined) o.refresh[k] = OPTION_DEFAULTS.refresh[k]; });
   ['colonAccent', 'colonBlink', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
   if (o.textLabels === undefined) o.textLabels = [];
-  ['zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
+  ['clockItem', 'zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
   ['zoneItems', 'placeItems'].forEach(function (k) {   // fewer places than numbers: the rest from the defaults
     if (isArray(o[k])) for (var i = o[k].length; i < OPTION_DEFAULTS[k].length; i++) o[k].push(clone(OPTION_DEFAULTS[k][i]));
   });
@@ -293,6 +294,8 @@ function validate(s, tzRules, icons) {
   if (s.stepsGoal !== 0 && !isNum(s.stepsGoal, 1000, 100000)) err('stepsGoal: 0 (a typical day) or 1000-100000 steps');
   else if (s.stepsGoal % 1) err('stepsGoal: whole steps');
   oneOf(s.aqi, ['eu', 'us'], 'aqi');
+  if (s.clockItem !== '' && (ITEMS.indexOf(s.clockItem) < 0 || /^(zone|place)\d$/.test(s.clockItem))) err('clockItem: an item, or none');
+  else if (seenItem[s.clockItem] && count(s.layout, 'M')) err('clockItem: ' + s.clockItem + ' shows twice');
   ['weatherHere', 'weatherItems'].forEach(function (k) {
     var v = s[k];
     if (!v || typeof v !== 'object' || isArray(v) || typeof v.happyClear !== 'boolean') err(k + ': happy face on or off');
@@ -315,7 +318,7 @@ function normalize(s) {
     calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
     leadingZero: s.leadingZero, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
     refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate }, calendarSource: s.calendarSource, text: s.text,
-    zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi,
+    zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi, clockItem: s.clockItem,
     weatherHere: { happyClear: s.weatherHere.happyClear }, weatherItems: { happyClear: s.weatherItems.happyClear },
     colors: s.colors.bg === COLORS.CUSTOM
       ? { bg: s.colors.bg, accent: s.colors.accent, mode: s.colors.mode, allAccent: !!s.colors.allAccent,

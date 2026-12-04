@@ -479,8 +479,8 @@
       layoutTwice: function (x) { return '"' + x + '" can be on the face only once.'; },
       layoutSplit: 'The large Main Clock needs two rows next to each other.',
       layoutTooMany: 'Too many rows of one kind: up to 7 time rows, 4 place weather rows and 3 slot rows.', 
-      items: { TT: 'Main Clock, large', M: 'Main Clock, small', L: 'Weather here', Z: 'Time row',
-               W: 'Place weather', K: 'Next meeting', N: 'Notifications', X: 'Text', H: 'Slot row', E: 'Empty' },
+      items: { TT: 'Main Clock, large', M: 'Main Clock, small', L: 'Weather here', Z: 'City time',
+               W: 'City weather', K: 'Next meeting', N: 'Notifications', X: 'Text', H: 'Slot row', E: 'Empty' },
       rowTitle: 'Row', complication: 'Shows', itemSettings: 'Settings', faceWide: 'Whole face',
       mainMode: 'Main Clock', mainModes: { local: 'Local time', home: 'Home (swaps when travelling)', fixed: 'Fixed time zone' },
       mainHint: { local: "Always shows the time where you are. Your time rows stay as they are.",
@@ -500,7 +500,7 @@
                    heartRateAvg: 'Heart rate, 2-hour average', heartRateRange: 'Heart rate, 2-hour low–high',
                    deepSleep: 'Deep sleep', stepsTypical: 'Steps vs a typical day' },
       positions: ['Left', 'Middle', 'Right'], maxRows: 'Up to 7 slot rows.', noFit: 'Not enough free items fit side by side for that many slots. Pick fewer slots, or free an item from another slot row.',
-      slotKinds: ['1 slot', '2 slots', '3 slots'], clockWhole: 'The Main Clock needs the whole row', noCompactFree: 'Its compact form is already on the face (or all are used): nothing changed.', compactNoFit: 'Its compact form does not fit beside the others in that many slots: nothing changed.', compactTime: 'Time, compact', compactPlace: 'Place weather, compact', dragRow: 'Drag to move this row (or use the arrow keys)', clearRow: 'Clear row', slotsLabel: 'Slots', moveUp: 'Move up', moveDown: 'Move down',
+      slotKinds: ['1 slot', '2 slots', '3 slots'], clockWhole: 'The Main Clock needs the whole row', noCompactFree: 'Its compact form is already on the face (or all are used): nothing changed.', compactNoFit: 'Its compact form does not fit beside the others in that many slots: nothing changed.', compactTime: 'City time', compactPlace: 'City weather', clockRight: 'Right', clockRightHint: 'Only items short enough to fit beside the time are listed.', groups: { time: 'Time and date', weather: 'Weather', health: 'Health', phone: 'Calendar and notifications', other: 'Other' }, dragRow: 'Drag to move this row (or use the arrow keys)', clearRow: 'Clear row', slotsLabel: 'Slots', moveUp: 'Move up', moveDown: 'Move down',
       rowsCrowded: function (r) { return 'Slot row ' + r.join(', ') + ' is too full with the sample values: an item that does not fit is left out on the watch.'; },
       units: 'Time and units', clock: 'Clock', temp: 'Temperature', date: 'Date', cityRows: 'City rows (12-hour)',
       bigHint: "Seconds show only on the large Main Clock. The time can sit in the centre when there is room for it: with the 12-hour clock, or with seconds off.",
@@ -629,8 +629,8 @@
       layoutTwice: function (x) { return '「' + x + '」は 1 つだけ置けます。'; },
       layoutSplit: '大きなメイン時計には隣り合う 2 行が必要です。',
       layoutTooMany: '同じ種類の行が多すぎます（時刻の行 7、場所の天気 4、スロット行 3 まで）。', 
-      items: { TT: 'メイン時計（大）', M: 'メイン時計（小）', L: '現在地の天気', Z: '時刻の行',
-               W: '場所の天気', K: '次の予定', N: '通知', X: 'テキスト', H: 'スロット行', E: '空き' },
+      items: { TT: 'メイン時計（大）', M: 'メイン時計（小）', L: '現在地の天気', Z: '都市の時刻',
+               W: '都市の天気', K: '次の予定', N: '通知', X: 'テキスト', H: 'スロット行', E: '空き' },
       rowTitle: '行', complication: '表示', itemSettings: '設定', faceWide: 'フェイス全体',
       mainMode: 'メイン時計', mainModes: { local: '現地時刻', home: 'ホーム（旅行時に入れ替え）', fixed: '固定のタイムゾーン' },
       mainHint: { local: "常に今いる場所の時刻を表示します。時刻の行はそのままです。",
@@ -650,7 +650,7 @@
                    heartRateAvg: '心拍数（2 時間の平均）', heartRateRange: '心拍数（2 時間の最低〜最高）',
                    deepSleep: '深い睡眠', stepsTypical: 'いつもの日との歩数差' },
       positions: ['左', '中央', '右'], maxRows: 'スロット行は 7 つまでです。', noFit: 'その数のスロットに並べて収まる空き項目が足りません。スロット数を減らすか、別のスロット行の項目を外してください。',
-      slotKinds: ['1 スロット', '2 スロット', '3 スロット'], clockWhole: 'メイン時計は行全体を使います', noCompactFree: '小さい形はすでにフェイスにあります（またはすべて使用中）。変更していません。', compactNoFit: '小さい形がそのスロット数では入りません。変更していません。', compactTime: '時刻・小', compactPlace: '場所の天気・小', dragRow: 'ドラッグして行を移動（矢印キーでも移動できます）', clearRow: '行を空にする', slotsLabel: 'スロット', moveUp: '上へ', moveDown: '下へ',
+      slotKinds: ['1 スロット', '2 スロット', '3 スロット'], clockWhole: 'メイン時計は行全体を使います', noCompactFree: '小さい形はすでにフェイスにあります（またはすべて使用中）。変更していません。', compactNoFit: '小さい形がそのスロット数では入りません。変更していません。', compactTime: '都市の時刻', compactPlace: '都市の天気', clockRight: '右', clockRightHint: '時刻の横に収まる短い項目だけが表示されます。', groups: { time: '時刻と日付', weather: '天気', health: 'ヘルスケア', phone: '予定と通知', other: 'その他' }, dragRow: 'ドラッグして行を移動（矢印キーでも移動できます）', clearRow: '行を空にする', slotsLabel: 'スロット', moveUp: '上へ', moveDown: '下へ',
       rowsCrowded: function (r) { return 'スロット行 ' + r.join('、') + ' はサンプル値では収まりません。入りきらない項目はウォッチでは表示されません。'; },
       units: '時刻と単位', clock: '時計', temp: '気温', date: '日付', cityRows: '都市の行（12 時間制）',
       bigHint: "秒は大きなメイン時計にだけ表示されます。12時間表示のとき、または秒をオフにしたときは、時刻を中央に置けます。",
@@ -890,7 +890,45 @@
   function rowCount(l) { return l.split('H').length - 1; }
   function lmr(r) { return r.length === 1 ? [r[0], '', ''] : r.length === 2 ? [r[0], '', r[1]] : r; }
   function usedItems(except) {
-    return [].concat.apply([], s.slotRows.filter(function (r) { return r !== except; }));
+    return [].concat.apply([], s.slotRows.filter(function (r) { return r !== except; })).concat(clockItem() || []);
+  }
+  // The item to the right of the small Main Clock ('' none, and with the large one).
+  function clockItem() { return s.layout.indexOf('M') >= 0 ? s.clockItem || '' : ''; }
+  var CLOCK_ROOM = 68;   // beside HH:MM and DND (or AM/PM)
+  // Items a row may take by itself: not a city's (those ask for the city).
+  function autoItems() { return items().filter(function (x) { return !compactRef(x); }); }
+  // The menus' order, by topic ('+zone' and '+place': a city's time or weather).
+  var GROUPS = {
+    time: ['TT', 'M', 'Z', '+zone', 'day', 'dayLong', 'date', 'dayNum', 'month', 'monthLong', 'year', 'fullDate', 'isoDate', 'week', 'countdown'],
+    weather: ['L', 'weatherHere', 'W', '+place', 'weatherIcon', 'weatherCond', 'temperature', 'hiLo', 'rain', 'sun', 'aqi'],
+    health: ['heartRate', 'heartRateAvg', 'heartRateRange', 'steps', 'stepsGoal', 'stepsLeft', 'stepsTypical', 'distance', 'calories', 'activeTime', 'sleep', 'deepSleep'],
+    phone: ['K', 'meeting', 'N', 'notifications'],
+    other: ['battery', 'status', 'badge', 'X', 'text']
+  };
+  // Fill a menu with [value, label] choices under their topics.
+  function fillGrouped(sel, list) {
+    Object.keys(GROUPS).forEach(function (g) {
+      var box = el('optgroup'); box.label = t('groups')[g];
+      GROUPS[g].forEach(function (key) {
+        list.forEach(function (c) {
+          if (c[0].replace(/^i:/, '').replace(/^(zone|place)\d$/, '+$1') !== key) return;
+          var o = el('option', '', c[1]); o.value = c[0]; box.appendChild(o);
+        });
+      });
+      if (box.children.length) sel.appendChild(box);
+    });
+  }
+  // A new city for a time or weather: asked for, never a preset one. Nothing changes until it is saved.
+  function askCity(weather, row, done) {
+    var p = { code: '', tz: '', city: null };
+    if (row && !weather) { p.weather = true; p.icon = 'daynight'; }
+    editPlace(p, weather ? { needCity: true, noZone: true, title: t('compactPlace') } : { row: row, title: t('compactTime') }, done);
+  }
+  // The first free compact time or place weather ('' when all are used).
+  function freeCompact(pre) {
+    var used = usedItems();
+    for (var i = 1; i <= (pre === 'zone' ? 6 : 4); i++) if (used.indexOf(pre + i) < 0) return pre + i;
+    return '';
   }
   // An item's width on the watch with the preview's sample values (the face's font).
   var widths = {};
@@ -928,7 +966,7 @@
   // (or one free item).
   function fillRows(rows) { return fillRowsFor(rows); }
   function fillRowsFor(rows) {
-    var used = [].concat.apply([], rows.filter(Boolean));
+    var used = [].concat.apply([], rows.filter(Boolean)).concat(clockItem() || []);
     return rows.map(function (r) {
       if (r) return r;
       var row = null;
@@ -936,7 +974,7 @@
         var f = d.filter(function (x) { return used.indexOf(x) < 0; });
         if (!row && f.length) row = f;
       });
-      if (!row) row = items().filter(function (x) { return used.indexOf(x) < 0; }).slice(0, 1);
+      if (!row) row = autoItems().filter(function (x) { return used.indexOf(x) < 0; }).slice(0, 1);
       used = used.concat(row);
       return row;
     });
@@ -945,7 +983,7 @@
   // fits; null when none does.
   function resizeRow(r, n) {
     var keep = r.length === 3 && n === 2 ? [r[0], r[2]] : r.slice(0, n);
-    var free = items().filter(function (x) { return usedItems(r).concat(keep).indexOf(x) < 0; });
+    var free = autoItems().filter(function (x) { return usedItems(r).concat(keep).indexOf(x) < 0; });
     while (keep.length < n) {
       var add = free.filter(function (x) {
         var t = keep.length === 1 && n === 3 ? keep.concat([x]) : keep.length === 2 && n === 3 ? [keep[0], x, keep[1]] : keep.concat([x]);
@@ -966,6 +1004,7 @@
       if (j >= 0 && !(i === r && j === pos)) row[j] = before;
     });
     rows[r][pos] = v;
+    if (s.clockItem === v) s.clockItem = '';   // it moved here from beside the small clock
     // a row with the battery that only fits with its icon (new battery or a wider neighbour) switches to it
     if (!within && !fits(rows[r]) && fitsAsBatteryIcon(rows[r])) { s.battery = 'icon'; widths = {}; renderOptions(); }
     afterEdit();
@@ -980,10 +1019,9 @@
       line.appendChild(el('small', '', labels[pos]));
       line.appendChild(sel);
       sel.setAttribute('aria-label', t('items').H + ' ' + (r + 1) + ': ' + labels[pos]);
+      var list = [];
       items().forEach(function (x) {
-        // place weather, full width and compact, shares the watch's 4 rows
-        if (compactRef(x) && compactRef(x).list === 'placeItems' && x !== cur && usedItems().indexOf(x) < 0 &&
-            s.weatherRows.length + usedItems().filter(function (y) { return /^place\d$/.test(y) && y !== cur; }).length >= 4) return;
+        if (compactRef(x) && x !== cur && usedItems().indexOf(x) < 0) return;   // a city not set yet: one entry below asks for it
         // an item in another slot of this row: picking it swaps the two (the order, without arrows)
         var trial = row.slice(), jj = row.indexOf(x);
         if (jj >= 0 && jj !== pos) trial[jj] = cur;   // a swap within the row
@@ -992,10 +1030,31 @@
         // an item from another row swaps with this one: that row must still fit too
         var other = s.slotRows.filter(function (o) { return o !== row && o.indexOf(x) >= 0; })[0];
         if (other && x !== cur) { var o2 = other.slice(); o2[o2.indexOf(x)] = cur; if (!fits(o2)) return; }
-        var o = el('option', '', itemLabel(x)); o.value = x; sel.appendChild(o);
+        list.push([x, itemLabel(x)]);
       });
+      ['zone', 'place'].forEach(function (pre) {
+        // place weather, full width and compact, shares the watch's 4 rows
+        if (pre === 'place' && s.weatherRows.length + usedItems().filter(function (y) { return /^place\d$/.test(y) && y !== cur; }).length >= 4) return;
+        var id = freeCompact(pre), trial = row.slice(); trial[pos] = id;
+        if (id && (fits(trial) || fitsAsBatteryIcon(trial))) list.push(['+' + pre, t(pre === 'zone' ? 'compactTime' : 'compactPlace') + '…']);
+      });
+      fillGrouped(sel, list);
       sel.value = cur;
-      sel.onchange = function () { setItem(r, pos, this.value); };
+      sel.onchange = function () {
+        var v = this.value;
+        if (v.charAt(0) !== '+') { setItem(r, pos, v); return; }
+        this.value = cur;   // until its city is saved
+        askCity(v === '+place', false, function (pl) {
+          var id = freeCompact(v.slice(1)), c = compactRef(id), was = s[c.list][c.k], trial = row.slice();
+          s[c.list][c.k] = pl; widths = {}; trial[pos] = id;
+          if (!fits(trial) && !fitsAsBatteryIcon(trial)) {   // a wide code: as it was, and why
+            s[c.list][c.k] = was; widths = {};
+            if (sheetErr) sheetErr(t('compactNoFit'));
+            return;
+          }
+          setItem(r, pos, id);
+        });
+      };
       // the item's own settings open in their own sheet, like a row's
       if (itemHasSettings(cur)) {
         var gear = gearBtn(); gear.type = 'button';
@@ -1092,7 +1151,7 @@
   // Picking an item for a row keeps the layout valid: the big Main Clock takes two rows
   // (this one and the next, or the one above on the last row) and replaces a small one;
   // items shown once leave their old row empty; repeatable rows stop at their limit.
-  function setUnit(n, v) {
+  function setUnit(n, v, place) {
     var u = units(), cur = u[n], letter = v.charAt(0) === 'H' ? 'H' : v;
     var size = letter === 'H' ? +v.charAt(1) : 0;
     if (ROWKEY[letter] && cur.s !== letter && count(letter) >= MAX[letter]) { renderSlots(); status(t('maxRows' + letter), 'err'); return; }
@@ -1116,13 +1175,14 @@
       if (letter !== 'E' && !ROWKEY[letter]) u.forEach(function (x, i) { if (i !== n && (x.s === letter || (letter === 'M' && x.s === 'TT'))) u[i] = { s: 'E', row: null, two: x.s === 'TT' }; });
       var row = null;
       if (letter === 'H') row = cur.s === 'H' ? resizeRow(cur.row, size) : resizeRow(fillRows(s.slotRows.concat([null])).pop(), size);
-      else if (ROWKEY[letter]) row = cur.s === letter ? cur.row : newPlace(letter);
+      else if (ROWKEY[letter]) row = cur.s === letter ? cur.row : place || newPlace(letter);
       if (letter === 'H' && !row) { renderSlots(); status(t('noFit'), 'err'); return; }
       u[n] = { s: letter, row: row, two: cur.s === 'TT' };
       target = u[n];
       u.forEach(function (x) { unitsOut.push(x); if (x.two) unitsOut.push({ s: 'E', row: null }); });
     }
     fromUnits(unitsOut);
+    if ([].concat.apply([], s.slotRows).indexOf(s.clockItem) >= 0) s.clockItem = '';   // an item shows once
     renderSlots();
     markDirty();
     return unitsOut.indexOf(target);   // where the changed row is now (rows before it may have merged or split)
@@ -1356,7 +1416,7 @@
   var COMPACT_OF = { Z: 'zone', W: 'place', L: 'weatherHere', K: 'meeting', N: 'notifications', X: 'text' };
   // Is there a compact form free for this complication (not already on the face, a number left)?
   function compactFree(letter) {
-    var used = [].concat.apply([], s.slotRows);
+    var used = usedItems();
     if (letter === 'Z' || letter === 'W') {
       var pre = letter === 'Z' ? 'zone' : 'place', max = letter === 'Z' ? 6 : 4;
       for (var i = 1; i <= max; i++) if (used.indexOf(pre + i) < 0) return true;
@@ -1375,6 +1435,27 @@
       s[list][i] = keep; id = pre + (i + 1);
     }
     setItem(r, 0, id);
+  }
+  // The slot to the right of the small Main Clock: a short item that is not on the face yet.
+  function clockSlot() {
+    var line = el('label'), sel = el('select'), cur = clockItem(), list = [];
+    line.appendChild(el('small', '', t('clockRight'))); line.appendChild(sel);
+    sel.setAttribute('aria-label', t('mainMode') + ': ' + t('clockRight'));
+    var none = el('option', '', t('slotItems')['']); none.value = ''; sel.appendChild(none);
+    autoItems().forEach(function (x) {
+      if (x !== cur && (usedItems().indexOf(x) >= 0 || (x === 'badge' ? BADGE_MIN : itemW(x)) > CLOCK_ROOM)) return;
+      list.push([x, itemLabel(x)]);
+    });
+    fillGrouped(sel, list);
+    sel.value = cur;
+    sel.onchange = function () { s.clockItem = this.value; afterEdit(); };
+    if (cur && itemHasSettings(cur)) {
+      var gear = gearBtn(); gear.type = 'button';
+      gear.setAttribute('aria-label', t('itemSettings') + ': ' + itemLabel(cur));
+      gear.onclick = function (e) { e.preventDefault(); openItem(cur); };
+      line.appendChild(gear);
+    } else line.appendChild(el('span', 'gearspace'));
+    return line;
   }
   function openRow(n, label) {
     var sh = openSheet(t('rowTitle') + ' ' + label);
@@ -1467,18 +1548,20 @@
         };
         seg.appendChild(b);
       });
-      slotRow.appendChild(seg); body.appendChild(slotRow);
-      if (x.s === 'TT' || x.s === 'M') body.appendChild(el('p', 'hint', t('clockWhole') + '.'));
+      slotRow.appendChild(seg); if (x.s !== 'M') body.appendChild(slotRow);   // the small clock: its time and one item beside it
+      if (x.s === 'TT') body.appendChild(el('p', 'hint', t('clockWhole') + '.'));
       if (slots === 1) {
         // one slot: a complication that fills the row, or one item; the same line as 2 or 3 slots
         var box1 = el('div', 'rowitems n1'), line1 = el('label'), sel = el('select');
         line1.appendChild(el('small', '', t('complication'))); line1.appendChild(sel);
         sel.setAttribute('aria-label', t('complication'));
         var mainElsewhere = x.s !== 'TT' && x.s !== 'M' && /[TM]/.test(s.layout);   // one Main Clock: not offered twice
+        var list1 = [];
         // Empty first: clearing a row is one pick away
         ['E'].concat(LETTERS.filter(function (l) { return l !== 'E'; })).forEach(function (letter) {
           if (letter === 'H' || (mainElsewhere && (letter === 'TT' || letter === 'M'))) return;
-          var o = el('option', '', letter === 'E' ? t('emptyRow') : t('items')[letter]); o.value = letter; sel.appendChild(o);
+          if (letter === 'E') { var o = el('option', '', t('emptyRow')); o.value = 'E'; sel.appendChild(o); return; }
+          list1.push([letter, t('items')[letter] + ((letter === 'Z' || letter === 'W') && letter !== x.s ? '…' : '')]);
         });
         var curItem = x.s === 'H' ? x.row[0] : null;
         items().forEach(function (it) {
@@ -1489,11 +1572,21 @@
             if (!curItem) return;   // nothing to swap back
             var o3 = other.slice(); o3[o3.indexOf(it)] = curItem; if (!fits(o3)) return;
           }
-          var o = el('option', '', itemLabel(it)); o.value = 'i:' + it; sel.appendChild(o);
+          list1.push(['i:' + it, itemLabel(it)]);
         });
+        fillGrouped(sel, list1);
         sel.value = curItem ? 'i:' + curItem : x.s;
         sel.onchange = function () {
           var v = this.value, at;
+          if ((v === 'Z' || v === 'W') && count(v) < MAX[v]) {   // a city: asked for first
+            this.value = curItem ? 'i:' + curItem : x.s;
+            askCity(v === 'W', true, function (pl) {
+              at = setUnit(n, v, pl);
+              if (typeof at === 'number' && at >= 0) { n = at; sh.error(''); }
+              build();
+            });
+            return;
+          }
           if (v.indexOf('i:') === 0) {
             at = x.s === 'H' ? n : setUnit(n, 'H1');
             if (typeof at !== 'number' || at < 0) { build(); return; }
@@ -1515,6 +1608,7 @@
           line1.appendChild(gear);
         } else line1.appendChild(el('span', 'gearspace'));
         box1.appendChild(line1); body.appendChild(box1);
+        if (x.s === 'M') { box1.appendChild(clockSlot()); body.appendChild(el('p', 'hint', t('clockRightHint'))); }
       } else body.appendChild(rowEditor(s.slotRows.indexOf(x.row)));   // each item's settings: its gear button
       if (x.s === 'H') body.appendChild($('rowsNote'));
       if (x.s !== 'E') {   // empty the row at once (Back still brings it back)
@@ -1779,7 +1873,8 @@
       case 'L': return wxHTML('', s.weatherHere.happyClear ? GLYPH.happy : GLYPH.sun, 'Clear', p, h);
       case 'M': {
         var sm = hm(21, 34, p).replace(/^ /, '');
-        return mono(24, sm, h, 8, '', s.colonAccent ? 'acc' : '') + (p.h12 ? txt(19, 'PM', h, 'left:' + (8 + monoW(24, sm) + 4) + 'px', 'acc') : '');
+        return mono(24, sm, h, 8, '', s.colonAccent ? 'acc' : '') + (p.h12 ? txt(19, 'PM', h, 'left:' + (8 + monoW(24, sm) + 4) + 'px', 'acc') : '') +
+          (clockItem() ? '<span style="top:0;right:8px;height:' + h + 'px;max-width:' + CLOCK_ROOM + 'px;display:flex;align-items:flex-start"><span style="position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap;max-width:100%">' + itemHTML(clockItem()) + '</span></span>' : '');
       }
       case 'Z': return s.timeRows[r] ? zoneRowHTML(s.timeRows[r], r, p, h) : '';
       // with the happy face on, the sample is a clear day so the face shows
@@ -1891,6 +1986,12 @@
     box.appendChild(codeRow);
     var cityRow = el('div', 'row'); cityRow.appendChild(el('span', '', t('city')));
     var cityTxt = el('span', 'hint'); cityRow.appendChild(cityTxt); box.appendChild(cityRow);
+    // A new place's code, from its city: the built-in list's, else the name's first letters.
+    function suggestCode(name) {
+      if (d.code) return;
+      var c = CATALOG.filter(function (x) { return Math.abs(x[3] - d.city.lat) < 0.3 && Math.abs(x[4] - d.city.lon) < 0.3; })[0];
+      d.code = c ? c[0] : name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+    }
     // how to find it: switching tabs only shows another finder, the place stays as it is
     var ways = ['search', 'list', 'map'].concat(opts.needCity ? [] : ['none']);
     var tabs = el('div', 'lang findtabs'), pane = el('div', 'findpane');
@@ -1923,6 +2024,7 @@
               b.onclick = function () {
                 d.city = { name: r.name, lat: Math.round(r.latitude * 1e4) / 1e4, lon: Math.round(r.longitude * 1e4) / 1e4 };
                 if (r.timezone) d.tz = r.timezone;   // the city sets the zone (it can still be changed)
+                suggestCode(r.name);
                 results.innerHTML = ''; fill(); changed();
               };
               results.appendChild(b);
@@ -1935,7 +2037,7 @@
         q.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } };
       } else if (way === 'list') {
         pane.appendChild(catalogPicker(t('pickList'), function (c) {
-          d.city = { name: c[1], lat: c[3], lon: c[4] }; d.tz = c[5]; fill(); changed();
+          d.city = { name: c[1], lat: c[3], lon: c[4] }; d.tz = c[5]; if (!d.code) d.code = c[0]; fill(); changed();
         }));
       } else if (way === 'map') {
         var mapBtn = el('button', 'btn', t('pickOnMap')); mapBtn.type = 'button';
@@ -1944,6 +2046,7 @@
           openMap(at, function (b) {
             d.city = { name: d.city && near([0, 0, 0, b[0], b[2]], d.city) ? d.city.name : (b[0] + ', ' + b[2]), lat: b[0], lon: b[2] };
             d.tz = nearestZone(b[0], b[2]);   // a suggestion: the nearest built-in city's zone
+            suggestCode('');
             fill(); changed();
           }, { point: true });
         };
@@ -2004,7 +2107,7 @@
   // A place in its own sheet (the Main Clock's places, compact times): Back leaves it as it
   // was, Save hands a new copy to `done`.
   function editPlace(p, opts, done) {
-    var d = copy(p), sh = openSheet(opts.title + ' · ' + p.code);
+    var d = copy(p), sh = openSheet(opts.title + (p.code ? ' · ' + p.code : ''));
     var form = placeForm(sh.body, d, opts);
     sh.body.appendChild(el('p', 'hint', t(opts.row ? 'rowHint' : opts.needCity ? 'placeWxHint' : 'mainPlaceHint')));
     var back = el('button', 'btn', t('back')), ok = el('button', 'btn primary', t('save'));

@@ -215,7 +215,7 @@ function optionsBits() {
   if (!g.scroll) b |= 0x2000;
   // The live battery level and heart rate show in their slot items: with no row showing
   // one, its Glance timer has nothing to update.
-  var shown = [].concat.apply([], CONFIG.slotRows || []);
+  var shown = slotItems();
   if (!g.battery || shown.indexOf('battery') < 0) b |= 0x4000;
   if (!g.heartRate || shown.indexOf('heartRate') < 0) b |= 0x8000;
   b |= (g.minutes - 1) << 16;
@@ -360,6 +360,7 @@ function faceDict() {
     BADGE_TEXT: CONFIG.badge.text,
     LAYOUT: CONFIG.layout,
     ROWS: rowsBytes(),
+    CLOCK_ITEM: SETTINGS.ITEMS.indexOf(clockItem()) + 1,   // 0: none
     ZROWS: zrowsBytes(),
     WROWS: wrowsBytes(),
     OPTIONS: optionsBits(),
@@ -501,7 +502,10 @@ function sendLocalWeather(lat, lon, mine) {
   xhr.send();
   if (shown('aqi')) sendAirQuality(lat, lon, mine);
 }
-function shown(item) { return [].concat.apply([], CONFIG.slotRows || []).indexOf(item) >= 0; }
+// The items on the face: the slot rows', and the one beside the small Main Clock.
+function clockItem() { return CONFIG.clockItem && CONFIG.layout.indexOf('M') >= 0 ? CONFIG.clockItem : ''; }
+function slotItems() { return [].concat.apply([], CONFIG.slotRows || []).concat(clockItem() || []); }
+function shown(item) { return slotItems().indexOf(item) >= 0; }
 
 // The day where the phone is (timeformat=unixtime, so sunrise and sunset are true instants
 // even across a clock change): WX_EXTRA bytes [3, sunrise, sunset, tomorrow's sunrise and

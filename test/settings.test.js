@@ -715,6 +715,24 @@ var wxFace = copy(noWx); wxFace.slotRows = [['steps'], ['battery'], ['date'], ['
 ask({ type: 'set', settings: wxFace, preset: ask({ type: 'get' }).info.active });
 check('a temperature item asks for the location', geoCalls === 1, String(geoCalls));
 
+// The item beside the small Main Clock: sent with it, and not with the large one.
+var ck = copy(ask({ type: 'get' }).info.settings); ck.clockItem = 'battery';
+ck.slotRows = ck.slotRows.map(function (r) { return r.map(function (x) { return x === 'battery' ? 'year' : x; }); });
+function clockSent(face) {
+  sent = [];
+  var r = ask({ type: 'set', settings: face, preset: ask({ type: 'get' }).info.active });
+  var d = sent.filter(function (x) { return x.CLOCK_ITEM !== undefined; })[0];
+  return r.ok && d ? d.CLOCK_ITEM : JSON.stringify(r.errors || 'not sent');
+}
+check('no clock item with the large clock', clockSent(ck) === 0, String(clockSent(ck)));
+ck.layout = ck.layout.replace('TT', 'ME');
+check('clock item with the small clock', clockSent(ck) === S.ITEMS.indexOf('battery') + 1, String(clockSent(ck)));
+check('the clock item survives storage', reload(ck).clockItem === 'battery');
+var badCk = copy(ck); badCk.clockItem = 'zone1';
+var twice = copy(ck); twice.clockItem = twice.slotRows[0][0];
+check('the clock item is not in a row too', ask({ type: 'set', settings: twice }).ok === false);
+check('a city time is no clock item', ask({ type: 'set', settings: badCk }).ok === false);
+
 // Unknown and malformed messages answer with an error instead of throwing.
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);
