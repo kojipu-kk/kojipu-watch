@@ -662,10 +662,11 @@ static void time_update_proc(Layer *layer, GContext *ctx) {
 
     draw_mono(ctx, tb, big, x0, big_y, bh, dw, cw, gap, s_fg, colon_col());
     int sx = x0 + tw + group_gap;
+    int rx = lb.size.w - x0 - 60;   // the status icon ends at the right edge, as the seconds do
     graphics_context_set_text_color(ctx, s_acc);
     if (icon) {
-        graphics_draw_text(ctx, icon, sm, GRect(sx, is_12h() ? big_y + 7 : sm_y, secs_slot + 16, sh + 6),   // + 7: level with the digits' top
-                           GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+        graphics_draw_text(ctx, icon, sm, GRect(rx, is_12h() ? big_y + 7 : sm_y, 60, sh + 6),   // + 7: level with the digits' top
+                           GTextOverflowModeFill, GTextAlignmentRight, NULL);
     }
     if (quiet && !icon) {
         // DND text in the small red font.

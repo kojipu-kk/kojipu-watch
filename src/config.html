@@ -1888,7 +1888,7 @@
         if (s.seconds === 'always') slot = mono(24, ':56', h, slotX, s.colonAccent ? '' : 'acc', 'acc').replace(/top:-?\d+px/g, 'top:' + smTop + 'px');
         else if (p.h12) slot = '<span class="f19 acc" style="top:' + (bigTop + FB[48][0] + FB[48][1] - FB[19][0] - FB[19][1]) + 'px;left:' + slotX + 'px">PM</span>';
         // the sample: one icon, above AM/PM when it shows
-        if (s.clockStatus && s.seconds !== 'always') slot += '<span class="f24 acc" style="top:' + (p.h12 ? bigTop + FB[48][0] - FB[24][0] : smTop) + 'px;left:' + slotX + 'px">\uE100</span>';
+        if (s.clockStatus && s.seconds !== 'always') slot += '<span class="f24 acc" style="top:' + (p.h12 ? bigTop + FB[48][0] - FB[24][0] : smTop) + 'px;right:' + x0 + 'px">\uE100</span>';
         return mono(48, big, h, x0, '', s.colonAccent ? 'acc' : '') + slot;
       }
       case 'L': return wxHTML('', s.weatherHere.happyClear ? GLYPH.happy : GLYPH.sun, 'Clear', p, h);
