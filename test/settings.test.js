@@ -192,7 +192,9 @@ var bz = sent.filter(function (d) { return d.ZROWS; })[0];
 check('a reply for another zone does not set a fixed clock', bz && (rd32(bz.ZROWS, 2) | 0) !== 32400, JSON.stringify(bz && bz.ZROWS.slice(0, 8)));
 ask({ type: 'set', settings: next });
 check('weather icons from WMO codes', tt.weatherIcon(0, true) === 1 && tt.weatherIcon(0, false) === 2 && tt.weatherIcon(61, true) === 6 &&
-  tt.weatherIcon(73, true) === 7 && tt.weatherIcon(95, false) === 8 && tt.weatherIcon(45, true) === 9 && tt.weatherIcon(2, false) === 5);
+  tt.weatherIcon(73, true) === 7 && tt.weatherIcon(95, false) === 8 && tt.weatherIcon(45, true) === 9 && tt.weatherIcon(2, false) === 5 &&
+  tt.weatherIcon(1, true) === 1 && tt.weatherIcon(1, false) === 2);
+check('each sky has its own word', [0, 1, 2, 3].map(tt.conditionText).join() === 'Clear,Clear,Cloudy,Overcast');
 ask({ type: 'set', settings: next });
 
 // Happy face for clear weather: its own switch per complication.

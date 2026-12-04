@@ -287,8 +287,8 @@ function offsetOf(p, now) {
 
 // Open-Meteo weather code + is_day -> the watch's icon index (WX_ICONS in main.c).
 function weatherIcon(code, day) {
-  if (code === 0) return day ? 1 : 2;                       // sun / moon
-  if (code <= 2) return day ? 4 : 5;                        // part cloud (day / night)
+  if (code <= 1) return day ? 1 : 2;                        // clear, mainly clear: sun / moon
+  if (code === 2) return day ? 4 : 5;                       // part cloud (day / night)
   if (code === 3) return 3;                                 // cloud
   if (code <= 48) return 9;                                 // fog
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 7;   // snow
@@ -457,9 +457,9 @@ function rowsBytes() {
 
 // Open-Meteo WMO weather code -> short condition text.
 function conditionText(code) {
-  if (code === 0) return 'Clear';
-  if (code <= 2) return 'Partly';     // partly cloudy (the icon shows the sun or moon behind a cloud)
-  if (code === 3) return 'Cloudy';
+  if (code <= 1) return 'Clear';      // clear, mainly clear
+  if (code === 2) return 'Cloudy';    // partly cloudy: the icon shows the sun or moon behind a cloud
+  if (code === 3) return 'Overcast';
   if (code <= 48) return 'Fog';
   if (code <= 57) return 'Drizzle';
   if (code <= 67) return 'Rain';
@@ -929,6 +929,6 @@ if (typeof Pebble !== 'undefined') {
 
 // For the node test harness (no effect in the Pebble runtime).
 if (typeof module !== 'undefined') module.exports = {
-  calendarEvents: calendarEvents, calendarPicks: calendarPicks, notificationDict: notificationDict, plain: plain, wxExtraBytes: wxExtraBytes, countdownAt: countdownAt, TZ_ALIAS: TZ_ALIAS, TZ_KNOWN: TZ_KNOWN, tzOffset: tzOffset, fnv1a: fnv1a, zrowsBytes: zrowsBytes, wrowsBytes: wrowsBytes, weatherIcon: weatherIcon, TZ_RULES: TZ_RULES, CONFIG: CONFIG, DEFAULTS: DEFAULTS,
+  calendarEvents: calendarEvents, calendarPicks: calendarPicks, notificationDict: notificationDict, plain: plain, wxExtraBytes: wxExtraBytes, countdownAt: countdownAt, TZ_ALIAS: TZ_ALIAS, TZ_KNOWN: TZ_KNOWN, tzOffset: tzOffset, fnv1a: fnv1a, zrowsBytes: zrowsBytes, wrowsBytes: wrowsBytes, weatherIcon: weatherIcon, conditionText: conditionText, TZ_RULES: TZ_RULES, CONFIG: CONFIG, DEFAULTS: DEFAULTS,
   BASE: BASE, BADGE_ICONS: BADGE_ICONS, onConfigMessage: onConfigMessage, onPhoneUnits: onPhoneUnits,
   optionsBits: optionsBits };
