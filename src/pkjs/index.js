@@ -458,7 +458,7 @@ function rowsBytes() {
 // Open-Meteo WMO weather code -> short condition text.
 function conditionText(code) {
   if (code === 0) return 'Clear';
-  if (code <= 2) return 'Clouds';     // partly cloudy
+  if (code <= 2) return 'Partly';     // partly cloudy (the icon shows the sun or moon behind a cloud)
   if (code === 3) return 'Cloudy';
   if (code <= 48) return 'Fog';
   if (code <= 57) return 'Drizzle';
