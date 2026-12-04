@@ -1,0 +1,11 @@
+- New: a rain warning on the weather row, with an umbrella, the chance and the hour, and an optional buzz
+- New: during a Glance the weather row scrolls the day's low, high and chance of rain
+- New: Glances of 15 and 30 seconds
+- New: an item of your choice beside the small clock
+- New: a status icon beside the large clock (Bluetooth lost, Do Not Disturb, charging), and Do Not Disturb as an icon
+- City time and city weather now ask for your own city
+- The item menus are grouped by topic
+- The colon blinks every half second
+- Clearer weather: clear, partly cloudy, cloudy and overcast each have their own word, and icy rain has its own icon
+- Weather that is too old shows as --
+- Fixed: a glitch in scrolling text
