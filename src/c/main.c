@@ -718,6 +718,13 @@ static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, GFont f, GCol
     int off = s_mq[k].off;
     draw_vc(ctx, lb, s, f, SZ_WX, col, x - off, w + 6, GTextAlignmentLeft);
     if (off) draw_vc(ctx, lb, s, f, SZ_WX, col, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
+    for (const char *c = k == MQ_HERE ? strchr(s, ':') : NULL; c; c = strchr(c + 1, ':')) {   // the day's labels: accent colons, over the text's own
+        char pre[64];
+        snprintf(pre, sizeof(pre), "%.*s", (int)(c - s), s);
+        int cx = x - off + text_w(f, pre);
+        draw_vc(ctx, lb, ":", f, SZ_WX, s_acc, cx, 12, GTextAlignmentLeft);
+        if (off) draw_vc(ctx, lb, ":", f, SZ_WX, s_acc, cx + w + CT_GAP, 12, GTextAlignmentLeft);
+    }
     if (w <= room) return;
     int y = lb.size.h / 2 - 10;   // the text's height only: the row's line stays
     graphics_context_set_fill_color(ctx, s_bg);
