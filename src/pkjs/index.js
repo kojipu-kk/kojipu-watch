@@ -483,7 +483,7 @@ var localGen = 0;   // only the newest weather-here lookup (or a clear) counts
 function sendLocalWeather(lat, lon, mine) {
   var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
     '&current=temperature_2m,weather_code,is_day&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min' +
-    '&hourly=precipitation_probability&forecast_days=2&timezone=auto&timeformat=unixtime' + unitParam();
+    '&hourly=precipitation_probability,precipitation&forecast_days=2&timezone=auto&timeformat=unixtime' + unitParam();
   var gen = unitGen;
   var xhr = new XMLHttpRequest();
   xhr.open('GET', url, true);
@@ -491,7 +491,9 @@ function sendLocalWeather(lat, lon, mine) {
     try {
       var data = JSON.parse(xhr.responseText);
       if (gen !== unitGen || mine !== localGen) return;   // another unit, or a newer request (or a clear) since
+      var rain = rainWarning(data);
       sendDict({
+        RAIN_AT: rain.at, RAIN_ID: rain.id,
         OPTIONS: optionsBits(),
         TEMPERATURE: Math.round(data.current.temperature_2m),
         CONDITIONS: conditionText(data.current.weather_code),
@@ -537,6 +539,29 @@ function wxExtraBytes(d) {
   }
   return b.concat([rain], i32(until));
 }
+// The weather row's rain warning: `at`, the start of the first of the coming 3 hours with a high
+// enough chance of at least 0.2 mm (0: none, or it is raining or snowing already: the row says so),
+// and `id`, the same for one warning's whole life, so the watch buzzes once (0: no buzz).
+// A warning stays until its chance is 10 % below the level it started at. One that comes back
+// within 3 hours (or after the rain it warned of) is the same warning.
+function rainWarning(d) {
+  var now = (d.current || {}).time || 0, wet = (d.current || {}).weather_code >= 51, was = {}, at = 0;
+  try { was = JSON.parse(localStorage.getItem('tt_rain') || '{}') || {}; } catch (e) { was = {}; }
+  var same = was.id > 0 && now - was.last < 3 * 3600 &&
+    !(Math.abs(was.lat - d.latitude) > 0.5 || Math.abs(was.lon - d.longitude) > 0.5);   // another place: another warning
+  var h = d.hourly || {}, times = h.time || [], p = h.precipitation_probability || [], mm = h.precipitation || [];
+  var need = CONFIG.rainWarn - (same && was.on ? 10 : 0);
+  if (CONFIG.rainWarn && CONFIG.layout.indexOf('L') >= 0 && !wet) {
+    for (var i = 0, n = 0; i < times.length && n < 3 && !at; i++) {
+      if (times[i] <= now) continue;   // each entry covers the hour before its time
+      n++;
+      if (p[i] >= need && mm[i] >= 0.2) at = times[i] - 3600;
+    }
+  }
+  var next = { id: at && !same ? now : was.id || 0, last: at || (wet && same) ? now : was.last || 0, on: !!at, lat: d.latitude, lon: d.longitude };
+  try { localStorage.setItem('tt_rain', JSON.stringify(next)); } catch (e) { /* ignore */ }
+  return { at: at, id: at && CONFIG.rainBuzz ? next.id : 0 };
+}
 function wxExtraUnknown() {
   return [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].concat(
     [NO_TEMP & 255, (NO_TEMP >> 8) & 255, NO_TEMP & 255, (NO_TEMP >> 8) & 255, NO_TEMP & 255, (NO_TEMP >> 8) & 255, NO_TEMP & 255, (NO_TEMP >> 8) & 255],
@@ -580,7 +605,7 @@ function fetchWeather() {
     if (mine !== localGen || !localWeatherShown()) return;   // stale, or no longer wanted
     var p = fallbackPlace();
     if (p) sendLocalWeather(p.city.lat, p.city.lon, mine);
-    else sendDict({ TEMPERATURE: NO_TEMP, CONDITIONS: '', WX_ICON: 0, AQI: -1,   // nowhere known: no old city's weather
+    else sendDict({ RAIN_AT: 0, TEMPERATURE: NO_TEMP, CONDITIONS: '', WX_ICON: 0, AQI: -1,   // nowhere known: no old city's weather
                     WX_EXTRA: wxExtraUnknown() });
   }, { timeout: 15000, maximumAge: 600000 });
   fetchPlaces();                     // time rows and place weather (sends the face)
@@ -941,6 +966,6 @@ if (typeof Pebble !== 'undefined') {
 
 // For the node test harness (no effect in the Pebble runtime).
 if (typeof module !== 'undefined') module.exports = {
-  calendarEvents: calendarEvents, calendarPicks: calendarPicks, notificationDict: notificationDict, plain: plain, wxExtraBytes: wxExtraBytes, countdownAt: countdownAt, TZ_ALIAS: TZ_ALIAS, TZ_KNOWN: TZ_KNOWN, tzOffset: tzOffset, fnv1a: fnv1a, zrowsBytes: zrowsBytes, wrowsBytes: wrowsBytes, weatherIcon: weatherIcon, conditionText: conditionText, TZ_RULES: TZ_RULES, CONFIG: CONFIG, DEFAULTS: DEFAULTS,
+  calendarEvents: calendarEvents, calendarPicks: calendarPicks, notificationDict: notificationDict, plain: plain, wxExtraBytes: wxExtraBytes, rainWarning: rainWarning, countdownAt: countdownAt, TZ_ALIAS: TZ_ALIAS, TZ_KNOWN: TZ_KNOWN, tzOffset: tzOffset, fnv1a: fnv1a, zrowsBytes: zrowsBytes, wrowsBytes: wrowsBytes, weatherIcon: weatherIcon, conditionText: conditionText, TZ_RULES: TZ_RULES, CONFIG: CONFIG, DEFAULTS: DEFAULTS,
   BASE: BASE, BADGE_ICONS: BADGE_ICONS, onConfigMessage: onConfigMessage, onPhoneUnits: onPhoneUnits,
   optionsBits: optionsBits };

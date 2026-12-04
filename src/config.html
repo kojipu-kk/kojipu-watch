@@ -526,6 +526,8 @@
       mapNoTiles: 'The map could not load. The numbers still work.',
       colorsTitle: 'Colours', background: 'Background', accentMode: 'Accent', accentColor: 'Accent colour', hourlyTap: 'Tap a colour to leave it out of the hourly change; tap again to bring it back.', keepTwo: 'At least 2 colours stay in the hourly change.', custom: 'Custom', customBg: 'Background', customText: 'Text', customAccent: 'Accent', pickColor: 'Pick a colour', customHard: function (l) { return 'Hard to read on this background: ' + l + '.'; }, accentUses: 'Accent palette', accentUsesOn: 'Readable on {bg}', accentBefore: 'Until the first temperature arrives: {c}.',
       colorsHint: "Only accents that are easy to read on this background are offered. Pick another background to see others.", allAccent: 'All text in the accent colour',
+      rainWarn: 'Rain warning', rainLevels: { 0: 'Off', 40: 'From 40%', 60: 'From 60%', 80: 'From 80%' }, rainBuzz: 'Buzz when a rain warning starts',
+      rainHint: "When rain is likely in the next 3 hours, the row lights up with the chance and when it starts. The buzz is three short pulses, once per warning, and never during Do Not Disturb.",
       happyClear: 'Happy face for clear weather',
       glanceMore: 'Glance settings', glanceOnlyShown: 'Battery level and live heart rate are offered only when a row on the face shows that item.',
       taps: 'Glance and buzzes', seconds: 'Seconds', glance: 'Glance (shake your wrist)', glanceLen: 'Glance length',
@@ -676,6 +678,8 @@
       mapNoTiles: '地図を読み込めませんでした。数値での入力は使えます。',
       colorsTitle: 'カラー', background: '背景', accentMode: 'アクセント', accentColor: 'アクセントカラー', hourlyTap: '色をタップすると 1 時間ごとの変更から外れます。もう一度タップすると戻ります。', keepTwo: '1 時間ごとの変更には少なくとも 2 色が必要です。', custom: 'カスタム', customBg: '背景', customText: '文字', customAccent: 'アクセント', pickColor: '色を選ぶ', customHard: function (l) { return 'この背景では読みにくい色があります：' + l + '。'; }, accentUses: 'アクセントのパレット', accentUsesOn: '{bg}で読みやすい色', accentBefore: '最初の気温が届くまでは {c} です。',
       colorsHint: '背景の上で読みやすいアクセントだけを表示しています。背景を変えると、使える色も変わります。', allAccent: 'すべての文字をアクセントカラーにする',
+      rainWarn: '雨の警告', rainLevels: { 0: 'オフ', 40: '40% から', 60: '60% から', 80: '80% から' }, rainBuzz: '雨の警告の開始時に振動',
+      rainHint: "3時間以内に雨が降りそうなとき、この行が反転し、降水確率と降り始めの時刻を表示します。振動は警告ごとに1回（短く3回）で、おやすみモード中は振動しません。",
       happyClear: '晴れの日はスマイル',
       glanceMore: 'グランスの設定', glanceOnlyShown: 'バッテリー残量と心拍数のリアルタイム表示は、その項目をフェイスの行に表示しているときだけ選べます。',
       taps: 'グランスと振動', seconds: '秒', glance: 'グランス（手首を振る）', glanceLen: 'グランスの長さ',
@@ -1405,6 +1409,19 @@
     saveBack(sh, function () { heldGroups = []; groups.forEach(function (g) { $('parking').appendChild($(g)); }); });
   }
   // "Happy face for clear weather": a switch on one weather complication.
+  // The weather row's rain warning: from which chance, and its buzz.
+  function rainControls() {
+    var box = el('div'), row = el('label', 'row'), sel = el('select'), row2 = el('label', 'row'), cb = el('input', 'toggle');
+    cb.type = 'checkbox'; sel.id = 'optRainWarn'; cb.id = 'optRainBuzz';
+    row.appendChild(el('span', '', t('rainWarn'))); row.appendChild(sel);
+    [0, 40, 60, 80].forEach(function (v) { var o = el('option', '', t('rainLevels')[v]); o.value = v; sel.appendChild(o); });
+    sel.value = s.rainWarn; cb.checked = s.rainBuzz; row2.hidden = !s.rainWarn;
+    sel.onchange = function () { s.rainWarn = +this.value; row2.hidden = !s.rainWarn; markDirty(); };
+    cb.onchange = function () { s.rainBuzz = this.checked; markDirty(); };
+    row2.appendChild(el('span', '', t('rainBuzz'))); row2.appendChild(cb);
+    box.appendChild(row); box.appendChild(row2); box.appendChild(el('p', 'hint', t('rainHint')));
+    return box;
+  }
   function happyToggle(obj) {
     var row = el('label', 'row'), cb = el('input', 'toggle'); cb.type = 'checkbox';
     row.appendChild(el('span', '', t('happyClear'))); row.appendChild(cb);
@@ -1666,7 +1683,7 @@
             break;
           }
           case 'X': body.appendChild($('grp-text')); body.appendChild(infoBox('watch', 'text')); break;
-          case 'L': body.appendChild(happyToggle(s.weatherHere)); body.appendChild($('grp-refresh-wx')); body.appendChild(infoBox('weather', 'weatherHere')); break;
+          case 'L': body.appendChild(rainControls()); body.appendChild(happyToggle(s.weatherHere)); body.appendChild($('grp-refresh-wx')); body.appendChild(infoBox('weather', 'weatherHere')); break;
         }
         renderOptions(); renderBadge(); renderExtras();
       }
@@ -2659,7 +2676,8 @@
     if (n.timeAlign === undefined) n.timeAlign = d.timeAlign;
     if (n.battery === undefined) n.battery = d.battery;
     if (n.leadingZero === undefined) n.leadingZero = d.leadingZero;
-    ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
+    if (n.rainWarn === undefined) n.rainWarn = d.rainWarn;
+    ['rainBuzz', 'clockStatus', 'dndIcon', 'colonAccent', 'colonBlink'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
     if (!Array.isArray(n.textLabels)) n.textLabels = [];
     if (n.calendarSource === undefined) n.calendarSource = d.calendarSource || 'auto';
     if (n.text === undefined) n.text = d.text || '';

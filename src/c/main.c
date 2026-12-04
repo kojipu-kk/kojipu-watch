@@ -93,6 +93,8 @@
 #define PK_TEXT      45   // the text complication's text
 #define PK_HR_PERIOD 46   // heart rate sample period outside a Glance (s, 0: the system's)
 #define PK_CLOCK_IT  50   // the item beside the small Main Clock
+#define PK_RAIN_AT   51   // the rain warning: the start of the hour it is for (epoch s, 0 none)
+#define PK_RAIN_ID   52   // the last rain warning that buzzed
 #define PK_WX_AT     48   // when the weather here last came (epoch s)
 #define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
@@ -191,6 +193,9 @@ static int s_wx_day = -1, s_whi[2] = { -1000, -1000 }, s_wlo[2] = { -1000, -1000
 static int s_rain = -1;
 static int32_t s_rain_until = 0;
 static int s_aqi = -1;
+// The phone's rain warning for the weather row: the start of the hour it is for (0 none), and the
+// last warning that buzzed (each buzzes once).
+static int s_rain_at = 0, s_rain_id = 0;
 // Weather older than this shows as "--", never as if it were current.
 #define WX_MAX_AGE (3 * 3600)
 static int s_wx_at = 0, s_pl_at = 0;   // when the weather here / the places' weather last came
@@ -526,7 +531,7 @@ static int temp_w(int temp) {   // width of "NN°C" as draw_temp draws it (0 wit
 }
 
 // Right-aligned "NN°C" at the layer's right edge: NN° red, C white.
-static void draw_temp(GContext *ctx, GRect lb, int temp) {
+static void draw_temp_col(GContext *ctx, GRect lb, int temp, GColor acc, GColor fg) {
     if (temp <= NO_TEMP) return;   // no data yet -> draw nothing
     GFont f = s_font_wx;
     char nd[16];
@@ -534,9 +539,10 @@ static void draw_temp(GContext *ctx, GRect lb, int temp) {
     const char *u = (s_opts & OPT_FAHRENHEIT) ? "F" : "C";
     int wnd = text_w(f, nd), wu = text_w(f, u);
     int x = lb.size.w - wnd - wu;
-    draw_vc(ctx, lb, nd, f, SZ_WX, s_acc, x, wnd + 6, GTextAlignmentLeft);
-    draw_vc(ctx, lb, u, f, SZ_WX, s_fg, x + wnd, wu + 6, GTextAlignmentLeft);
+    draw_vc(ctx, lb, nd, f, SZ_WX, acc, x, wnd + 6, GTextAlignmentLeft);
+    draw_vc(ctx, lb, u, f, SZ_WX, fg, x + wnd, wu + 6, GTextAlignmentLeft);
 }
+static void draw_temp(GContext *ctx, GRect lb, int temp) { draw_temp_col(ctx, lb, temp, s_acc, s_fg); }
 
 
 static int mono_w(const char *str, int dw, int sw, int gap) {
@@ -581,11 +587,25 @@ static void draw_mono(GContext *ctx, const char *str, GFont font, int x, int y, 
 // FRAME
 // ============================================================================
 
+// A row's whole inside filled (rows 1..h-1: row 0 is its top line). In the first or last slot
+// (edge 1, 2) the touching corners are rounded to stay inside the frame.
+static void row_fill(GContext *ctx, int y, int w, int h, int edge, GColor c) {
+    graphics_context_set_fill_color(ctx, c);
+    graphics_fill_rect(ctx, GRect(3, y + 1, w - 6, h - 1), edge ? 7 : 0,
+                       edge == 1 ? GCornersTop : edge == 2 ? GCornersBottom : GCornerNone);
+}
+// The weather row warns of rain: until the hour it is for is over.
+static bool rain_warns(void) {
+    return s_rain_at && time(NULL) < s_rain_at + 3600 && s_rain > 0 && s_cond_buf[0] && s_temp_val > NO_TEMP;
+}
+
 static void frame_update_proc(Layer *layer, GContext *ctx) {
     GRect b = layer_get_bounds(layer);
     graphics_context_set_stroke_color(ctx, s_fg);
     graphics_context_set_stroke_width(ctx, 1);
     if (s_cut <= 0) return;   // Quick View covers it all
+    for (int i = 0; i < s_cut; i++)   // filled here: the weather row's own layer is narrower
+        if (s_layout[i] == 'L' && rain_warns()) row_fill(ctx, line_y(i), b.size.w, line_y(i + 1) - line_y(i), i == 0 ? 1 : i == s_cut - 1 ? 2 : 0, s_fg);
     int bot = line_y(s_cut) < s_vis_bottom - 1 ? line_y(s_cut) : s_vis_bottom - 1;   // closes above Quick View, on screen
     graphics_draw_round_rect(ctx, GRect(2, line_y(0), b.size.w - 4, bot - line_y(0) + 1), 8);
     for (int i = 1; i < s_cut; i++) {
@@ -706,6 +726,20 @@ static void wx_line(GContext *ctx, GRect lb, int k, int x, const char *cond, int
     draw_temp(ctx, lb, temp);
 }
 
+// The weather row's rain warning, on the text colour like a coming meeting: umbrella, chance,
+// when it starts (SOON: this hour), temperature.
+static void fmt_hm(char *out, int sz, int epoch);   // below
+static void rain_draw(GContext *ctx, GRect lb) {
+    GColor acc = readable(s_acc, s_fg) ? s_acc : s_bg;
+    char pc[8], at[8];
+    snprintf(pc, sizeof(pc), "%d%%", s_rain);
+    if (s_rain_at <= (int)time(NULL)) strcpy(at, "SOON"); else fmt_hm(at, sizeof(at), s_rain_at);
+    int x = draw_vc(ctx, lb, ICON_UMBRELLA, s_font_text24, SZ_24, acc, 0, text_w(s_font_text24, ICON_UMBRELLA) + 4, GTextAlignmentLeft) + 4;
+    x += draw_vc(ctx, lb, pc, s_font_wx, SZ_WX, s_bg, x, text_w(s_font_wx, pc) + 6, GTextAlignmentLeft) + 8;
+    if (x + text_w(s_font_wx, at) + 4 <= lb.size.w - temp_w(s_temp_val)) draw_hm(ctx, lb, at, s_font_wx, SZ_WX, acc, s_bg, x);
+    draw_temp_col(ctx, lb, s_temp_val, acc, s_bg);
+}
+
 // Weather here: icon, condition, temperature (no code: it is always where the phone is).
 static void wx_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
@@ -713,6 +747,7 @@ static void wx_update_proc(Layer *layer, GContext *ctx) {
     s_mq[MQ_HERE].w = 0;
     if (s_cond_buf[0] == 0) return;   // nothing until the first weather
     if (s_temp_val <= NO_TEMP) { put(ctx, lb, "--", s_fg, 0); return; }   // too old
+    if (rain_warns()) { rain_draw(ctx, lb); return; }
     const char *ic = wx_here_icon(OPT_HAPPY_HERE);   // icons differ in width (the face is wider)
     int iw = ic ? text_w(s_font_text24, ic) : 0;
     wx_line(ctx, lb, MQ_HERE, ic ? iw + 4 : 0, s_cond_buf, s_temp_val);
@@ -935,13 +970,7 @@ static void cal_update_proc(Layer *layer, GContext *ctx) {
     if (!title || title[0] == 0) { clear_caltitle(); return; }  // blank row
 
     if (!gcolor_equal(bg, GColorClear)) {
-        graphics_context_set_fill_color(ctx, bg);
-        // Fill the full interior (rows 1..h-1): row 0 is the white top divider;
-        // reaching the bottom edge avoids a black gap above the next divider.
-        // In the first or last slot, round the touching corners to stay inside the frame.
-        graphics_fill_rect(ctx, GRect(3, 1, lb.size.w - 6, lb.size.h - 1),
-                           s_cal_edge ? 7 : 0,
-                           s_cal_edge == 1 ? GCornersTop : s_cal_edge == 2 ? GCornersBottom : GCornerNone);
+        row_fill(ctx, 0, lb.size.w, lb.size.h, s_cal_edge, bg);
     }
 
     char hm[8];
@@ -1189,6 +1218,8 @@ static void dev_status(void *data) {
     s_opts = (s_opts & ~(OPT_SECS_MASK | OPT_DND_ICON | OPT_CLOCK_MASK)) | OPT_CLOCK_ST | (k == 2 ? OPT_DND_ICON : 0) | (k == 3 ? 2 : 1);
     s_pzone = k == 1 || k == 2 ? PZ_QUIET : PZ_NORMAL; s_secs_active = k == 4;
     s_dev_icon = k == 0 ? ICON_BLUETOOTH : k == 2 ? ICON_DND : k == 3 ? ICON_CHARGING : NULL;
+    s_wx_at = (int)time(NULL); s_temp_val = k == 2 ? -12 : 18; s_rain = k == 3 ? 100 : 70;   // with the rain warning
+    s_rain_at = k == 1 ? s_wx_at - 600 : k == 4 ? 0 : s_wx_at + 3600;
     update_time(true); layer_mark_dirty(s_time_layer);
     k = (k + 1) % 5;
     app_timer_register(5000, dev_status, NULL);
@@ -2146,6 +2177,12 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
 #if !TT_STORE   // store screenshots keep the made-up rain
     if (cond) pset_str(PK_COND, s_cond_buf, sizeof(s_cond_buf), cond->value->cstring);
     if ((tp = dict_find(iter, MESSAGE_KEY_WX_ICON))) pset_int(PK_WXI, &s_wx_icon_i, (int)tp->value->uint8);
+    if ((tp = dict_find(iter, MESSAGE_KEY_RAIN_AT))) pset_int(PK_RAIN_AT, &s_rain_at, (int)tp->value->int32);
+    // a new warning buzzes three times, once (0: no buzz; in Quiet Time it passes silently)
+    if ((tp = dict_find(iter, MESSAGE_KEY_RAIN_ID)) && tp->value->int32 && pset_int(PK_RAIN_ID, &s_rain_id, (int)tp->value->int32) && !quiet_time_is_active()) {
+        static const uint32_t SEG[] = { 150, 150, 150, 150, 150 };
+        vibes_enqueue_custom_pattern((VibePattern) { .durations = SEG, .num_segments = ARRAY_LENGTH(SEG) });
+    }
 #endif
     if ((tp = dict_find(iter, MESSAGE_KEY_WX_EXTRA)) && tp->type == TUPLE_BYTE_ARRAY && wxx_parse(tp->value->data, tp->length))
         persist_store(PK_WXX, tp->value->data, tp->length);
@@ -2505,6 +2542,8 @@ static void load_persist(void) {
     if (persist_exists(PK_WXI)) s_wx_icon_i = persist_read_int(PK_WXI);
     if (persist_exists(PK_WXX)) { uint8_t b[32]; int len = persist_read_data(PK_WXX, b, sizeof(b)); if (len > 0) wxx_parse(b, len); }
     if (persist_exists(PK_SZONES)) { uint8_t b[1 + 7 * MAX_SZ]; int len = persist_read_data(PK_SZONES, b, sizeof(b)); if (len > 0) szones_parse(b, len); }
+    if (persist_exists(PK_RAIN_AT)) s_rain_at = persist_read_int(PK_RAIN_AT);
+    if (persist_exists(PK_RAIN_ID)) s_rain_id = persist_read_int(PK_RAIN_ID);
     if (persist_exists(PK_AQI)) s_aqi = persist_read_int(PK_AQI);
     if (persist_exists(PK_CD_AT)) s_cd_at = persist_read_int(PK_CD_AT);
     if (persist_exists(PK_CD_LBL)) persist_read_string(PK_CD_LBL, s_cd_lbl, sizeof(s_cd_lbl));

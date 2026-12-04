@@ -68,7 +68,9 @@
       "TEXT",
       "HR_PERIOD",
       "MEET_LEAD",
-      "CLOCK_ITEM"
+      "CLOCK_ITEM",
+      "RAIN_AT",
+      "RAIN_ID"
     ],
     "resources": {
       "media": [

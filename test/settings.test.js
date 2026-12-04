@@ -715,6 +715,30 @@ var wxFace = copy(noWx); wxFace.slotRows = [['steps'], ['battery'], ['date'], ['
 ask({ type: 'set', settings: wxFace, preset: ask({ type: 'get' }).info.active });
 check('a temperature item asks for the location', geoCalls === 1, String(geoCalls));
 
+// The rain warning: level, amount, what is falling already, one buzz per warning.
+var rw = copy(next); rw.rainBuzz = true; rw.layout = 'HTTLZZKE'; rw.slotRows = [['day', 'badge', 'date']];
+check('rain warning is on at 60 % by default, no buzz', S.OPTION_DEFAULTS.rainWarn === 60 && S.OPTION_DEFAULTS.rainBuzz === false);
+var rwR = ask({ type: 'set', settings: rw, preset: ask({ type: 'get' }).info.active });
+check('rain warning settings saved', rwR.ok, JSON.stringify(rwR.errors));
+function rainAt(min, chances, mm, code, lat) {   // `min` minutes after 10:00; the hours end at 11:00, 12:00, ...
+  return require('../src/pkjs/index.js').rainWarning({ latitude: lat || 50, longitude: 14, current: { time: T0 + 36000 + min * 60, weather_code: code || 3 },
+    hourly: { time: chances.map(function (_, i) { return T0 + (10 + i) * 3600; }), precipitation_probability: chances, precipitation: mm || chances.map(function () { return 1; }) } });
+}
+delete store.tt_rain;
+check('rain: below the level, no warning', rainAt(15, [90, 10, 59, 20, 90]).at === 0);
+check('rain: likely but only drops, no warning', rainAt(15, [0, 10, 90, 20, 0], [1, 1, 0.1, 1, 1]).at === 0);
+check('rain: already raining, no warning', rainAt(15, [0, 90, 90, 90, 0], null, 61).at === 0);
+var rw1 = rainAt(15, [0, 10, 70, 20, 0]);
+check('rain: the hour it starts', rw1.at === T0 + 11 * 3600 && rw1.id > 0, JSON.stringify(rw1));
+var rw2 = rainAt(45, [0, 10, 52, 20, 0]);
+check('rain: stays down to 50 %, the same warning (one buzz)', rw2.at === rw1.at && rw2.id === rw1.id, JSON.stringify(rw2));
+check('rain: gone below 50 %', rainAt(50, [0, 10, 49, 20, 0]).at === 0);
+check('rain: back within 3 hours, no second buzz', rainAt(55, [0, 10, 70, 20, 0]).id === rw1.id);
+check('rain: another place is a new warning', rainAt(58, [0, 10, 70, 20, 0], null, 3, 35).id > rw1.id);
+check('rain: a later warning is a new one', rainAt(300, [0, 0, 0, 0, 0, 0, 90, 0]).id > rw1.id);
+before = store[S.DOC_KEY];
+refused('an unknown rain level', function (b) { b.rainWarn = 50; }, 'rainWarn');
+
 // Status icons beside the large clock, and DND as an icon.
 var si = copy(ask({ type: 'get' }).info.settings); si.seconds = 'glance'; si.clockStatus = true; si.dndIcon = true;
 sent = []; var siR = ask({ type: 'set', settings: si, preset: ask({ type: 'get' }).info.active });
