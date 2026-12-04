@@ -1,0 +1,1 @@
+- The colons in the Glance weather (LOW, HIGH, RAIN) are in the accent colour
