@@ -78,6 +78,22 @@ def everyday(watch_tz=None):
     }
 
 
+# The Glance GIF's faces: the shortest Glance, so every text scrolls once and rests again.
+SHORT_GLANCE = {'on': True, 'minutes': 0.25, 'scroll': True, 'battery': True, 'heartRate': True, 'buzz': True}
+
+
+def widgets():
+    """The Glance GIF's second face: what the Everyday face does not show (the rain warning, the heart
+    rate and the notification are made up, main.c TT_DEV_STATE 8)."""
+    return {
+        'colors': named('black', 'red'), 'clockItem': 'battery',
+        'rows': [row('dayLong', 'week'), clock(None, 'small'), {'items': [{'type': 'weatherHere'}]},
+                 row('heartRate', 'stepsGoal'), compact_times('NYC', 'PAR'), place_row('DXB'),
+                 {'items': [{'type': 'notifications'}]}, row('sun', 'countdown')],
+        'countdown': {'label': 'NYE', 'at': '2027-01-01T00:00'},
+    }
+
+
 FACES = [
     ('Everyday', None),   # everyday() below
     ('Matrix', {

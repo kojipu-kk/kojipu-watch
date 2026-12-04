@@ -9,7 +9,8 @@ From those frames it makes:
   store/emery-faces.gif                the main screenshot: every face in turn
   store/banner-emery.png               720x320 header for the listing
   store/emery-glance.gif               --glance only: a wrist shake on the Everyday face (the
-                                       meeting and the badge scroll, the seconds count)
+                                       meeting, badge and weather scroll, the seconds count), then
+                                       on a second one (rain warning, heart rate, notification)
 
 Only public cities and no badge, so nothing private lands in a store image. Each Save must
 show up in the watch log as a delivered face message (the layout and badge travel in it), or
@@ -22,7 +23,7 @@ import argparse, asyncio, datetime, json, os, signal, socket, subprocess, sys, t
 from zoneinfo import ZoneInfo
 from playwright.async_api import async_playwright
 from PIL import Image, ImageDraw, ImageFont
-from store_faces import FACES, everyday
+from store_faces import FACES, SHORT_GLANCE, everyday, widgets
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, 'store')
@@ -40,10 +41,11 @@ GLANCE_ZONE = ('Asia/Tokyo', 35.6762, 139.6503)
 GLANCE_TIME = '22:14:01'   # set again just before the recording: the GIF stays in one minute
 GLANCE_BADGE = {'icon': 'heart', 'text': 'DO WHAT YOU LOVE'}
 GLANCE_BEFORE = 1.0   # s of the face at rest before the shake (emu-tap itself takes another 1-2 s)
-GLANCE_AFTER = 20.0   # s recorded after the shake; the GIF ends when both texts first rest together
-# (their passes take about 3.7 and 5 s, so that is about 16 s after the shake)
-# the boxes (x0, y0, x1, y1) of the badge text and the meeting title on the Everyday face
-GLANCE_BANDS = ((0, 11, 200, 21), (64, 176, 200, 190))   # badge, meeting title (right of the time, whose colon blinks)
+GLANCE_AFTER = 20.0   # s recorded after the shake; a face's part ends when its texts first rest together
+GLANCE_MIN = 10.0     # s a part lasts at least
+# the boxes (x0, y0, x1, y1) of the texts that scroll on each face
+GLANCE_BANDS = {'Glance': ((0, 11, 200, 21), (28, 88, 140, 110), (64, 176, 200, 190)),   # badge, weather, meeting title (right of the time, whose colon blinks)
+                'Widgets': ((84, 174, 200, 192),)}   # the notification's title
 GLANCE_COLON = (74, 40, 84, 76)   # the Main Clock's colon: it blinks, so the loop ends on a frame where it shows
 
 
@@ -244,23 +246,24 @@ def record_glance(what):
         else:
             frames.append([im, (t2 - t) * 1000])
     for i, (im, ms) in enumerate(frames):   # kept for a look when the cut fails
-        im.save(os.path.join(FRAMES, 'g%03d-%05d.png' % (i, ms)))
+        im.save(os.path.join(FRAMES, '%s-%03d-%05d.png' % (what, i, ms)))
     if len(frames) < 20:
         raise SystemExit('FAIL %s: only %d different frames: no Glance on screen?' % (what, len(frames)))
-    # end where the badge and the meeting title both rest at their start again, after both moved:
+    # end where the scrolling texts all rest at their start again, after all moved:
     # the loop then goes from a resting Glance back to the face before the shake
     def bands(im):
-        return [im.crop(box).tobytes() for box in GLANCE_BANDS]
-    rest, moved, end = bands(frames[0][0]), [False] * len(GLANCE_BANDS), None
+        return [im.crop(box).tobytes() for box in GLANCE_BANDS[what]]
+    rest, moved, end, at = bands(frames[0][0]), [False] * len(GLANCE_BANDS[what]), None, 0
     colon = frames[0][0].crop(GLANCE_COLON).tobytes()   # before the shake: always shown
-    for i, (im, _) in enumerate(frames):
+    for i, (im, ms) in enumerate(frames):
+        at += ms
         now = bands(im)
         moved = [m or n != r for m, n, r in zip(moved, now, rest)]
-        if all(moved) and now == rest:
+        if all(moved) and now == rest and at >= GLANCE_MIN * 1000:
             end = i
             break
     if end is None:
-        raise SystemExit('FAIL %s: the badge and the meeting title never rested together after a pass' % what)
+        raise SystemExit('FAIL %s: the scrolling texts never rested together after a pass' % what)
     # while both still rest, end on a frame with the colon showing if there is one (the rest is
     # under a second, so it may all fall on a hidden colon: then the first rest frame, as before)
     for j in range(end, len(frames)):
@@ -270,6 +273,7 @@ def record_glance(what):
             end = j
             break
     frames = frames[:end + 1]
+    frames[-1][1] = max(frames[-1][1], 1500)   # the end holds before the next face, or the loop
     log('recorded %d frames in %.1f s, the GIF keeps %d different ones' % (len(shots) - 1, shots[-1][0], len(frames)))
     return frames
 
@@ -277,7 +281,6 @@ def record_glance(what):
 def glance_gif(frames, path):
     pal = [f.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f, _ in frames]
     ms = [max(20, int(round(d / 10.0)) * 10) for _, d in frames]   # GIF delays are in 10 ms steps
-    ms[-1] = max(ms[-1], 1500)   # the end holds before the loop starts again
     pal[0].save(path, save_all=True, append_images=pal[1:], duration=ms, loop=0, optimize=False, disposal=1)
 
 
@@ -433,7 +436,7 @@ def glance(args):
     url = config_url()
     log('settings page:', url)
     zone, lat, lon = GLANCE_ZONE
-    face = dict(everyday(zone), badge=GLANCE_BADGE, colonBlink=True)   # the colons blink with the Glance's seconds
+    face = dict(everyday(zone), badge=GLANCE_BADGE, colonBlink=True, glance=SHORT_GLANCE)   # the colons blink with the Glance's seconds
     try:
         pebble('emu-set-time', GLANCE_TIME, tz=zone)
         pebble('emu-set-location', str(lat), str(lon))
@@ -441,7 +444,8 @@ def glance(args):
         pebble('emu-battery', '--percent', '80')
         pebble('emu-steps', '7340')
         log('the watch runs at %s %s time, the phone is there, for the capture' % (GLANCE_TIME, zone))
-        frames = asyncio.run(capture(url, zone, [('Glance', face)], record_glance))[0]
+        parts = asyncio.run(capture(url, zone, [('Glance', face), ('Widgets', dict(widgets(), glance=SHORT_GLANCE))], record_glance))
+        frames = [f for part in parts for f in part]
     finally:
         for undo in (('emu-set-time', time.strftime('%H:%M:%S')), ('emu-set-location', '--clear')):
             try:

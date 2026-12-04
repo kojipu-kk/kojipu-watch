@@ -597,6 +597,10 @@ static void row_fill(GContext *ctx, int y, int w, int h, int edge, GColor c) {
 }
 // The weather row warns of rain: until the hour it is for is over.
 static bool rain_warns(void) {
+#if TT_DEV_STATE == 8   // the store GIF: rain is likely, and its second face (the small clock) warns of it
+    s_rain = 70; s_rain_until = (int)time(NULL) + 3600;
+    s_rain_at = in_layout('M') ? (int)time(NULL) / 3600 * 3600 + 3600 : 0;
+#endif
     return s_rain_at && time(NULL) < s_rain_at + 3600 && s_rain > 0 && s_cond_buf[0] && s_temp_val > NO_TEMP;
 }
 
@@ -742,6 +746,17 @@ static void rain_draw(GContext *ctx, GRect lb) {
 }
 
 // Weather here: icon, condition, temperature (no code: it is always where the phone is).
+// While a Glance scrolls texts, the day takes the condition's place: "LOW: 14° HIGH: 20°
+// RAIN: 30%", what is known of it (the condition when nothing is).
+static bool s_wx_day_text = false;
+static const char *wx_day_text(void) {
+    static char s[64];
+    int n = 0, d = s_wx_day < 0 ? -1 : local_day(time(NULL)) - s_wx_day;
+    s[0] = 0;
+    if (d >= 0 && d <= 1 && s_whi[d] > NO_TEMP && s_wlo[d] > NO_TEMP) n = snprintf(s, sizeof(s), "LOW: %d° HIGH: %d°", s_wlo[d], s_whi[d]);
+    if (s_rain >= 0 && time(NULL) < s_rain_until) snprintf(s + n, sizeof(s) - n, "%sRAIN: %d%%", n ? " " : "", s_rain);
+    return s[0] ? s : s_cond_buf;
+}
 static void wx_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     s_wx_icon = (uint8_t)s_wx_icon_i;
@@ -751,7 +766,7 @@ static void wx_update_proc(Layer *layer, GContext *ctx) {
     if (rain_warns()) { rain_draw(ctx, lb); return; }
     const char *ic = wx_here_icon(OPT_HAPPY_HERE);   // icons differ in width (the face is wider)
     int iw = ic ? text_w(s_font_text24, ic) : 0;
-    wx_line(ctx, lb, MQ_HERE, ic ? iw + 4 : 0, s_cond_buf, s_temp_val);
+    wx_line(ctx, lb, MQ_HERE, ic ? iw + 4 : 0, s_wx_day_text ? wx_day_text() : s_cond_buf, s_temp_val);
     if (ic) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, 0, iw + 4, GTextAlignmentLeft);
 }
 
@@ -1085,16 +1100,21 @@ static void mq_step(void *data) {
     }
     if (moving) { s_mq_timer = app_timer_register(CT_FPS_MS, mq_step, NULL); return; }
     for (int k = 0; k < MQ_N; k++) s_mq[k].done = false;
-    if (any && another_pass(s_mq_started)) { s_mq_started = now_ms() + 1000; s_mq_timer = app_timer_register(1000, mq_step, NULL); }
+    if (any && another_pass(s_mq_started)) { s_mq_started = now_ms() + 1000; s_mq_timer = app_timer_register(1000, mq_step, NULL); return; }
+    s_wx_day_text = false;   // done: the weather row rests on its condition
+    if (s_wx_layer) layer_mark_dirty(s_wx_layer);
 }
 static void start_mq_scroll(void) {
     if (s_mq_timer) return;
+    s_wx_day_text = true;   // drawn, and so measured, before the first step
+    if (s_wx_layer) layer_mark_dirty(s_wx_layer);
     s_mq_started = now_ms() + 300;
     s_mq_timer = app_timer_register(300, mq_step, NULL);
 }
 static void stop_mq_scroll(void) {
     if (s_mq_timer) { app_timer_cancel(s_mq_timer); s_mq_timer = NULL; }
     memset(s_mq, 0, sizeof(s_mq));   // measured again when drawn
+    s_wx_day_text = false;
 }
 
 static void wake_seconds(void);   // defined with the power-zone code below
@@ -1116,6 +1136,9 @@ static AppTimer *s_pulse_timer = NULL;
 static void pulse_tick(void *data) {
     s_pulse_timer = NULL;
     if (!s_hr_live || (s_opts & OPT_HR_LABEL)) return;
+#if TT_DEV_STATE == 8
+    update_hr();
+#endif
     rows_dirty();
     s_pulse_timer = app_timer_register(1000 - (int)(time_ms(NULL, NULL) % 1000), pulse_tick, NULL);
 }
@@ -1248,6 +1271,7 @@ static void dev_long(void) {
     strcpy(s_w[1].code, "PRG"); s_w[1].icon = 11; s_w[1].temp = -12; strcpy(s_w[1].cond, "Icy rain");
     strcpy(s_z[0].code, "SYD"); s_z[0].off = 39600; s_z[0].temp = 24; s_z[0].icon = 6;
     s_wx_at = s_pl_at = (int)time(NULL);
+    s_wx_day = local_day(time(NULL)); s_whi[0] = 20; s_wlo[0] = 14; s_rain = 30; s_rain_until = s_wx_at + 7200;
     app_timer_register(20000, dev_phase, NULL);
 }
 #endif
@@ -1916,6 +1940,9 @@ static void update_hr(void) {
     if (v <= 0)    v = health_service_peek_current_value(HealthMetricHeartRateBPM);
     s_hr_bpm = (int)v;
 #endif
+#if TT_DEV_STATE == 8
+    s_hr_bpm = 68 + (int)(time(NULL) / 2 % 4);   // the store GIF: the emulator has no reading in time
+#endif
     rows_dirty();
 }
 
@@ -2194,6 +2221,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((tp = dict_find(iter, MESSAGE_KEY_AQI))) pset_int(PK_AQI, &s_aqi, (int)tp->value->int32);
     if ((tp = dict_find(iter, MESSAGE_KEY_COUNTDOWN))) pset_int(PK_CD_AT, &s_cd_at, (int)tp->value->int32);
     if ((tp = dict_find(iter, MESSAGE_KEY_COUNT_LABEL))) pset_str(PK_CD_LBL, s_cd_lbl, sizeof(s_cd_lbl), tp->value->cstring);
+    if ((tp = dict_find(iter, MESSAGE_KEY_GLANCE_LEN)) && tp->value->int32 >= 15 && tp->value->int32 <= 180) pset_int(PK_GLANCE_S, &s_glance_s, (int)tp->value->int32);
     if ((tp = dict_find(iter, MESSAGE_KEY_STEPS_GOAL)) && pset_int(PK_SGOAL, &s_steps_goal, (int)tp->value->int32)) update_health();
     if ((tp = dict_find(iter, MESSAGE_KEY_ZROWS)) && tp->type == TUPLE_BYTE_ARRAY && zrows_parse(tp->value->data, tp->length)) {
         persist_store(PK_ZROWS, tp->value->data, tp->length);
@@ -2235,7 +2263,6 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if ((tp = dict_find(iter, MESSAGE_KEY_NOTIF_TITLE)) && tp->type == TUPLE_CSTRING && strncmp(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1)) { strncpy(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1); nchg = true; }
 #endif
         if (nchg) { s_mq[MQ_NOTIF].off = 0; if (s_notif_layer) layer_mark_dirty(s_notif_layer); rows_dirty(); }   // a new title starts at rest
-        if ((tp = dict_find(iter, MESSAGE_KEY_GLANCE_LEN)) && tp->value->int32 >= 15 && tp->value->int32 <= 180) pset_int(PK_GLANCE_S, &s_glance_s, (int)tp->value->int32);
         if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
 #if defined(PBL_HEALTH)
             if (!s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
