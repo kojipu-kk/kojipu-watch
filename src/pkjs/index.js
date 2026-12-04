@@ -285,8 +285,10 @@ function offsetOf(p, now) {
   return typeof TZ_OFF[p.tz] === 'number' ? TZ_OFF[p.tz] : OFF_UNKNOWN;
 }
 
+function icyRain(code) { return code === 56 || code === 57 || code === 66 || code === 67; }   // freezing drizzle, freezing rain
 // Open-Meteo weather code + is_day -> the watch's icon index (WX_ICONS in main.c).
 function weatherIcon(code, day) {
+  if (icyRain(code)) return 11;
   if (code <= 1) return day ? 1 : 2;                        // clear, mainly clear: sun / moon
   if (code === 2) return day ? 4 : 5;                       // part cloud (day / night)
   if (code === 3) return 3;                                 // cloud
@@ -457,6 +459,7 @@ function rowsBytes() {
 
 // Open-Meteo WMO weather code -> short condition text.
 function conditionText(code) {
+  if (icyRain(code)) return 'Icy rain';
   if (code <= 1) return 'Clear';      // clear, mainly clear
   if (code === 2) return 'Cloudy';    // partly cloudy: the icon shows the sun or moon behind a cloud
   if (code === 3) return 'Overcast';

@@ -24,6 +24,7 @@ module.exports = {
   'face_happy_small': '\uE014',
   'face_neutral_small': '\uE015',
   'face_sad_small': '\uE016',
+  'icy_rain': '\uE017',
   'bluetooth': '\uE100',
   'charging': '\uE101',
   'battery_0': '\uE102',

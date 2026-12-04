@@ -194,6 +194,8 @@ ask({ type: 'set', settings: next });
 check('weather icons from WMO codes', tt.weatherIcon(0, true) === 1 && tt.weatherIcon(0, false) === 2 && tt.weatherIcon(61, true) === 6 &&
   tt.weatherIcon(73, true) === 7 && tt.weatherIcon(95, false) === 8 && tt.weatherIcon(45, true) === 9 && tt.weatherIcon(2, false) === 5 &&
   tt.weatherIcon(1, true) === 1 && tt.weatherIcon(1, false) === 2);
+check('freezing drizzle and rain: icy rain', [56, 57, 66, 67].every(function (c) { return tt.weatherIcon(c, true) === 11 && tt.conditionText(c) === 'Icy rain'; }) &&
+  tt.weatherIcon(65, true) === 6 && tt.conditionText(65) === 'Rain' && tt.conditionText(55) === 'Drizzle');
 check('each sky has its own word', [0, 1, 2, 3].map(tt.conditionText).join() === 'Clear,Clear,Cloudy,Overcast');
 ask({ type: 'set', settings: next });
 

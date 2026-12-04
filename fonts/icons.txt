@@ -213,6 +213,15 @@ icon face_sad_small
 .#.#.#.
 ..###..
 
+icon icy_rain
+...##..
+.#####.
+#######
+.#####.
+.......
+#.#.#.#
+#.#.#.#
+
 @set big 6 9
 
 icon bluetooth

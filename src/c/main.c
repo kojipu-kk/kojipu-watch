@@ -659,10 +659,11 @@ static void time_update_proc(Layer *layer, GContext *ctx) {
 // Weather icons by index (the phone maps Open-Meteo's codes): 0 none, 255 day/night from the hour.
 static const char *const WX_ICONS[] = { NULL, ICON_SUN, ICON_MOON, ICON_CLOUD, ICON_PART_CLOUD,
     ICON_PART_CLOUD_NIGHT, ICON_RAIN, ICON_SNOW, ICON_THUNDER, ICON_FOG };
-// Index 10: the happy face, which the phone sends for a clear day where a row asks for it.
+// Index 10: the happy face, which the phone sends for a clear day where a row asks for it. 11: icy rain.
 static const char *wx_icon(uint8_t i, int hour24) {
     if (i == 255) return hour24 < 0 ? NULL : (hour24 >= 6 && hour24 < 18) ? ICON_SUN : ICON_MOON;
     if (i == 10) return ICON_FACE_HAPPY_SMALL;
+    if (i == 11) return ICON_ICY_RAIN;
     return i < ARRAY_LENGTH(WX_ICONS) ? WX_ICONS[i] : NULL;
 }
 // The weather here (row or slot items): its icon, the sun swapped for the happy face when asked.

@@ -34,6 +34,7 @@
 #define ICON_FACE_HAPPY_SMALL "\xEE\x80\x94"   // U+E014
 #define ICON_FACE_NEUTRAL_SMALL "\xEE\x80\x95"   // U+E015
 #define ICON_FACE_SAD_SMALL   "\xEE\x80\x96"   // U+E016
+#define ICON_ICY_RAIN         "\xEE\x80\x97"   // U+E017
 // big set
 #define ICON_BLUETOOTH        "\xEE\x84\x80"   // U+E100
 #define ICON_CHARGING         "\xEE\x84\x81"   // U+E101
