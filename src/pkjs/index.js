@@ -220,7 +220,6 @@ function optionsBits() {
   var shown = slotItems();
   if (!g.battery || shown.indexOf('battery') < 0) b |= 0x4000;
   if (!g.heartRate || shown.indexOf('heartRate') < 0) b |= 0x8000;
-  b |= (g.minutes - 1) << 16;
   if (!CONFIG.calendarBuzz) b |= 0x100;
   if (CONFIG.cityRows === 'ampm') b |= 0x200;
   if (CONFIG.timeAlign === 'center') b |= 0x400;
@@ -366,6 +365,7 @@ function faceDict() {
     ZROWS: zrowsBytes(),
     WROWS: wrowsBytes(),
     OPTIONS: optionsBits(),
+    GLANCE_LEN: CONFIG.glance.minutes * 60,   // seconds
     COLORS: COLORS.watchBytes(CONFIG.colors),
     SZONES: szonesBytes(),
     COUNTDOWN: CONFIG.countdown.utc || 0,

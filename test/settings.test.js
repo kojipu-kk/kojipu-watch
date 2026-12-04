@@ -254,12 +254,12 @@ var o2 = optsAfter(function (o) {
   o.calendarBuzz = false; o.cityRows = 'ampm';
 });
 check('options: every bit', o2.r.ok && o2.bits === (2 | 0x4 | 0x8 | (2 << 4) | 0x40000 | 0x80 | 0x100 | 0x200 |
-  0x2000 | 0x4000 | 0x8000 | (2 << 16) | CA), JSON.stringify(o2));
+  0x2000 | 0x4000 | 0x8000 | CA), JSON.stringify(o2));
 var fReq = xhrs[xhrs.length - 1];
 check('°F asks Open-Meteo for fahrenheit', /temperature_unit=fahrenheit/.test(fReq.url), fReq.url);
 var og = optsAfter(function (o) { o.units = { clock: '24', temp: 'C', date: 'DM' };
   o.glance = { on: true, minutes: 2, scroll: true, battery: false, heartRate: true, buzz: true }; });
-check('options: one Glance part off, 2 minutes', og.r.ok && og.bits === (1 | 0x4000 | (1 << 16) | CA), JSON.stringify(og));
+check('options: one Glance part off, 2 minutes', og.r.ok && og.bits === (1 | 0x4000 | CA), JSON.stringify(og));
 var o3 = optsAfter(function (o) { o.units = { clock: '24', temp: 'C', date: 'DM' }; o.timeAlign = 'center'; o.battery = 'number'; });
 check('options: centred time and battery number', o3.r.ok && o3.bits === (1 | 0x400 | 0x800 | CA), JSON.stringify(o3));
 var o4 = optsAfter(function (o) { o.units = { clock: '24', temp: 'C', date: 'DM' }; o.leadingZero = false; });
@@ -714,6 +714,11 @@ check('a face without local weather asks for no location', noWxR.ok && geoCalls 
 var wxFace = copy(noWx); wxFace.slotRows = [['steps'], ['battery'], ['date'], ['day'], ['distance'], ['temperature']];
 ask({ type: 'set', settings: wxFace, preset: ask({ type: 'get' }).info.active });
 check('a temperature item asks for the location', geoCalls === 1, String(geoCalls));
+
+// The Glance length goes out in seconds.
+var gl = copy(next); gl.glance = copy(gl.glance); gl.glance.minutes = 0.25;
+sent = []; var glR = ask({ type: 'set', settings: gl, preset: ask({ type: 'get' }).info.active });
+check('a 15 second Glance reaches the watch', glR.ok && sent.some(function (d) { return d.GLANCE_LEN === 15; }) && reload(gl).glance.minutes === 0.25, JSON.stringify(glR.errors));
 
 // The rain warning: level, amount, what is falling already, one buzz per warning.
 var rw = copy(next); rw.rainBuzz = true; rw.layout = 'HTTLZZKE'; rw.slotRows = [['day', 'badge', 'date']];

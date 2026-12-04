@@ -532,7 +532,7 @@
       glanceMore: 'Glance settings', glanceOnlyShown: 'Battery level and live heart rate are offered only when a row on the face shows that item.',
       taps: 'Glance and buzzes', seconds: 'Seconds', glance: 'Glance (shake your wrist)', glanceLen: 'Glance length',
       gScroll: 'Scroll long text', gBattery: 'Battery level', gHeart: 'Live heart rate', tickBuzz: 'Buzz at each new minute',
-      minutes: function (n) { return n === 1 ? '1 minute' : n + ' minutes'; },
+      minutes: function (n) { return n < 1 ? n * 60 + ' seconds' : n === 1 ? '1 minute' : n + ' minutes'; },
       meetLead: 'Warning before it starts', meetLeads: function (n) { return n ? n + ' min' : 'None'; },
       calBuzz: 'Meeting buzzes', calSource: 'Calendar', calSources: { auto: 'My server', phone: 'This phone', server: 'My server' },
       textLabel: 'Text', textHint: "Up to 24 characters. Letters, digits, spaces and plain punctuation such as ! ? . , - all work. Accented letters, curly quotes and other scripts are left out. Longer text uses a smaller font, and scrolls during a Glance when it still does not fit.",
@@ -591,7 +591,7 @@
       },
       notifCount: 'Show the count',
       leadingZero: 'Leading zero (09:05)', clockStatus: 'Status icons beside the time', dndIcon: 'Do Not Disturb as an icon', colonAccent: 'Colon in the accent colour', colonBlink: 'Blinking colon while seconds show', showIcon: 'Show the icon', iconOff: function (l) { return 'When off, it shows ' + l + ' instead.'; }, colonHint: "These apply to every time on the face: the Main Clock, time rows and compact times. The colon blinks only while seconds are showing.",
-      tapsHint: "Shake your wrist to start a Glance. It ends by itself after the length you choose, and the seconds then run on to the next full minute. The minute buzz needs the large Main Clock to show seconds during a Glance.",
+      tapsHint: "Shake your wrist to start a Glance. It ends by itself after the length you choose, and from 1 minute up the seconds then run on to the next full minute. The minute buzz needs the large Main Clock to show seconds during a Glance.",
       opt: {
         clock: { auto: 'From the watch', '24': '24-hour', '12': '12-hour' },
         temp: { auto: 'From the phone', C: '°C', F: '°F' },
@@ -684,7 +684,7 @@
       glanceMore: 'グランスの設定', glanceOnlyShown: 'バッテリー残量と心拍数のリアルタイム表示は、その項目をフェイスの行に表示しているときだけ選べます。',
       taps: 'グランスと振動', seconds: '秒', glance: 'グランス（手首を振る）', glanceLen: 'グランスの長さ',
       gScroll: '長いテキストをスクロール', gBattery: 'バッテリー残量', gHeart: '心拍数のリアルタイム表示', tickBuzz: '分が変わるときに振動',
-      minutes: function (n) { return n + ' 分'; },
+      minutes: function (n) { return n < 1 ? n * 60 + ' 秒' : n + ' 分'; },
       meetLead: '開始前の通知', meetLeads: function (n) { return n ? n + ' 分前' : 'なし'; },
       calBuzz: '予定の振動', calSource: 'カレンダー', calSources: { auto: '自分のサーバー', phone: 'このスマートフォン', server: '自分のサーバー' },
       textLabel: 'テキスト', textHint: "24文字まで。半角の英数字、スペース、記号（! ? . , - など）が使えます。アクセント付きの文字、全角の記号、他の文字体系は省かれます。長い文字は小さいフォントになり、それでも入らないときはグランス中にスクロールします。",
@@ -743,7 +743,7 @@
       },
       notifCount: '件数を表示',
       leadingZero: '先頭のゼロ（09:05）', clockStatus: '時刻の横にステータスアイコン', dndIcon: 'おやすみモードをアイコンで表示', colonAccent: 'コロンをアクセントカラーにする', colonBlink: '秒の表示中はコロンを点滅', showIcon: 'アイコンを表示', iconOff: function (l) { return 'オフにすると ' + l + ' と表示します。'; }, colonHint: "フェイス上のすべての時刻（メイン時計、時刻の行、小さい時刻）に適用されます。コロンの点滅は秒が表示されているときだけです。",
-      tapsHint: "手首を振るとグランスが始まり、選んだ長さが過ぎると自動で終わります（秒は次の分まで表示が続きます）。毎分の振動には、大きなメイン時計がグランス中に秒を表示している必要があります。",
+      tapsHint: "手首を振るとグランスが始まり、選んだ長さが過ぎると自動で終わります（1分以上では、秒は次の分まで表示が続きます）。毎分の振動には、大きなメイン時計がグランス中に秒を表示している必要があります。",
       opt: {
         clock: { auto: 'ウォッチに合わせる', '24': '24 時間制', '12': '12 時間制' },
         temp: { auto: 'スマートフォンに合わせる', C: '°C', F: '°F' },
@@ -2368,7 +2368,7 @@
     });
     var len = $('optGlanceLen');
     len.innerHTML = '';
-    [1, 2, 3].forEach(function (n) {
+    [0.25, 0.5, 1, 2, 3].forEach(function (n) {
       var opt = document.createElement('option'); opt.value = n; opt.textContent = t('minutes')(n); len.appendChild(opt);
     });
     len.value = s.glance.minutes;
@@ -2418,14 +2418,14 @@
     // only offered where they can work: the item in a row, the minute buzz with the large clock's Glance seconds
     $('gBatteryRow').hidden = shown.indexOf('battery') < 0;
     $('gHeartRow').hidden = shown.indexOf('heartRate') < 0;
-    $('tickBuzzRow').hidden = s.seconds !== 'glance' || s.layout.indexOf('T') < 0;
+    $('tickBuzzRow').hidden = s.seconds !== 'glance' || s.layout.indexOf('T') < 0 || s.glance.minutes < 1;
     ['optGBattery', 'optGHeart', 'optTickBuzz'].forEach(function (id) { $(id).disabled = !on; });
     $('glanceMoreRow').hidden = !on;
   }
   GLANCE_SWITCHES.forEach(function (g) {
     $(g[0]).onchange = function () { s.glance[g[1]] = this.checked; markDirty(); glanceState(); };
   });
-  $('optGlanceLen').onchange = function () { s.glance.minutes = +this.value; markDirty(); };
+  $('optGlanceLen').onchange = function () { s.glance.minutes = +this.value; markDirty(); glanceState(); };
   // The Glance's own settings in a sheet; Whole face keeps only the switch.
   $('glanceMore').onclick = function () {
     var sh = openSheet(t('glanceMore'));

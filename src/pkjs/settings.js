@@ -67,7 +67,7 @@ var OPTION_DEFAULTS = {
   seconds: 'glance',                    // 'off' | 'glance' (during a Glance) | 'always'
   clockStatus: false,                   // Bluetooth lost and charging icons beside the large time while no seconds show
   dndIcon: false,                       // the Main Clock shows Do Not Disturb as an icon, not DND
-  // Glance: what a wrist shake brings up, for `minutes` (1-3). `buzz` is the 1/2 buzz at :00
+  // Glance: what a wrist shake brings up, for `minutes` (0.25 is 15 s). `buzz` is the 1/2 buzz at :00
   // while the seconds show; `scroll` scrolls long text (calendar title, badge).
   glance: { on: true, minutes: 1, scroll: true, battery: true, heartRate: true, buzz: true },
   calendarBuzz: true,                   // the warning and start buzz for meetings
@@ -116,7 +116,7 @@ var OPTION_DEFAULTS = {
 };
 var CHOICES = {
   clock: ['auto', '24', '12'], temp: ['auto', 'C', 'F'], date: ['auto', 'DM', 'MD'],
-  seconds: ['off', 'glance', 'always'], glanceMinutes: [1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number']
+  seconds: ['off', 'glance', 'always'], glanceMinutes: [0.25, 0.5, 1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number']
 };
 
 // A copy with every missing option filled from OPTION_DEFAULTS (present values untouched).

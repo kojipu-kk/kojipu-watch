@@ -57,8 +57,7 @@
 #define OPT_G_NO_SCROLL  0x2000  // Glance: the long calendar title does not scroll
 #define OPT_G_NO_BATT    0x4000  // Glance: no battery level
 #define OPT_G_NO_HR      0x8000  // Glance: no live heart rate
-#define OPT_G_LEN_MASK   0x30000 // Glance length: 0 one minute, 1 two, 2 three
-#define OPT_G_LEN_SHIFT  16
+// 0x30000 is free (the Glance length before GLANCE_LEN)
 #define OPT_HAPPY_HERE   0x80000  // the weather row: a happy face for a clear day (not the sun)
 #define OPT_HAPPY_ITEMS  0x100000 // the weather slot items: the same
 #define OPT_COLON_ACC    0x200000 // every time's colon in the accent
@@ -95,6 +94,7 @@
 #define PK_CLOCK_IT  50   // the item beside the small Main Clock
 #define PK_RAIN_AT   51   // the rain warning: the start of the hour it is for (epoch s, 0 none)
 #define PK_RAIN_ID   52   // the last rain warning that buzzed
+#define PK_GLANCE_S  53   // Glance length (s)
 #define PK_WX_AT     48   // when the weather here last came (epoch s)
 #define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
@@ -308,7 +308,8 @@ static int  s_secs_zeros = 0;         // :00 crossings seen since the shake
 static bool s_secs_stopping = false;  // last :00 shown — blank on the next tick
 static int  s_opts = OPT_COLON_ACC;   // OPTIONS bits (above); until the phone sends them, the default colon
 static int  secs_mode(void) { int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m; }
-static int  glance_min(void) { int n = ((s_opts & OPT_G_LEN_MASK) >> OPT_G_LEN_SHIFT) + 1; return n > 3 ? 1 : n; }
+static int  s_glance_s = 60;          // Glance length: 15, 30, 60, 120 or 180 s
+static time_t s_secs_end = 0;         // a Glance under a minute: when its seconds stop
 static bool is_12h(void) {
     int c = s_opts & OPT_CLOCK_MASK;
     return c == 2 || (c == 0 && !clock_is_24h_style());
@@ -1128,7 +1129,7 @@ static void hr_live_set(bool on) {
     health_service_set_heart_rate_sample_period(on ? TT_HR_LIVE_PERIOD_S : s_hr_period);   // after a Glance: the chosen period
 #endif
     if (s_hr_live_timer) { app_timer_cancel(s_hr_live_timer); s_hr_live_timer = NULL; }
-    if (on) s_hr_live_timer = app_timer_register(glance_min() * 60000, hr_live_revert, NULL);
+    if (on) s_hr_live_timer = app_timer_register(s_glance_s * 1000, hr_live_revert, NULL);
     if (s_pulse_timer) { app_timer_cancel(s_pulse_timer); s_pulse_timer = NULL; }
     if (on && !(s_opts & OPT_HR_LABEL)) pulse_tick(NULL);
     update_hr();                  // show the freshest value we already have
@@ -1152,13 +1153,13 @@ static void on_activity(void) {
     if (s_opts & OPT_NO_GLANCE) return;   // Glance switched off in the settings
     wake_seconds();
     if (!(s_opts & OPT_G_NO_SCROLL)) {
-        s_scroll_deadline = now_ms() + (uint64_t)glance_min() * 60000 - GLANCE_SCROLL_MARGIN_MS;
+        s_scroll_deadline = now_ms() + (uint64_t)s_glance_s * 1000 - GLANCE_SCROLL_MARGIN_MS;
         start_title_scroll(); start_mq_scroll();
     }
     if (!(s_opts & OPT_G_NO_BATT)) {      // battery level beside the icon, charging or not
         s_glance = true;
         if (s_glance_timer) app_timer_cancel(s_glance_timer);
-        s_glance_timer = app_timer_register(glance_min() * 60000, glance_end, NULL);
+        s_glance_timer = app_timer_register(s_glance_s * 1000, glance_end, NULL);
         rows_dirty();
     }
     if (!(s_opts & OPT_G_NO_HR)) hr_live_set(true);   // MEASURE unless charging or in DND
@@ -1216,13 +1217,13 @@ static void reconfigure(void);
 static void dev_status(void *data) {
     static int k = 0;
     s_opts = (s_opts & ~(OPT_SECS_MASK | OPT_DND_ICON | OPT_CLOCK_MASK)) | OPT_CLOCK_ST | (k == 2 ? OPT_DND_ICON : 0) | (k == 3 ? 2 : 1);
-    s_pzone = k == 1 || k == 2 ? PZ_QUIET : PZ_NORMAL; s_secs_active = k == 4;
+    s_pzone = k == 1 || k == 2 ? PZ_QUIET : PZ_NORMAL; if (k == 4) { s_glance_s = 15; on_activity(); }   // a short Glance
     s_dev_icon = k == 0 ? ICON_BLUETOOTH : k == 2 ? ICON_DND : k == 3 ? ICON_CHARGING : NULL;
     s_wx_at = (int)time(NULL); s_temp_val = k == 2 ? -12 : 18; s_rain = k == 3 ? 100 : 70;   // with the rain warning
     s_rain_at = k == 1 ? s_wx_at - 600 : k == 4 ? 0 : s_wx_at + 3600;
     update_time(true); layer_mark_dirty(s_time_layer);
     k = (k + 1) % 5;
-    app_timer_register(5000, dev_status, NULL);
+    app_timer_register(k == 0 ? 20000 : 5000, dev_status, NULL);
 }
 static void dev_big(void *data) {   // the large clock with seconds and a blinking colon
     app_timer_register(15000, dev_status, NULL);
@@ -2022,7 +2023,7 @@ static void wake_seconds(void) {
     // however many stray shakes arrive, the window still ends on its last :00.
     if (s_secs_active) return;
     s_secs_zeros = 0; s_secs_stopping = false;
-    s_secs_active = true;
+    s_secs_active = true; s_secs_end = time(NULL) + s_glance_s;
     reconfigure();                // switch to the second tick
     update_time(false);           // refresh :SS so the first value shown is current
 }
@@ -2066,10 +2067,12 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     if (!secs || tick_time->tm_sec == 0) update_health();            // averages, typical: once/min (no-op when none shown)
 
     if (secs && s_secs_active) {                    // count down to the last :00
-        if (s_secs_stopping) {                      // last :00 shown -> stop now
+        if (s_glance_s < 60) {                      // a short Glance: its seconds end with it, no buzz
+            if (time(NULL) >= s_secs_end) s_secs_active = false;
+        } else if (s_secs_stopping) {               // last :00 shown -> stop now
             s_secs_active = false; s_secs_stopping = false;
         } else if (tick_time->tm_sec == 0) {
-            bool last = ++s_secs_zeros >= glance_min() + 1;
+            bool last = ++s_secs_zeros >= s_glance_s / 60 + 1;
             tick_vibe(last ? 2 : 1);                // 1 buzz, 2 at the last :00
             if (last)
                 s_secs_stopping = true;             // show this :00, blank on the next tick
@@ -2232,6 +2235,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if ((tp = dict_find(iter, MESSAGE_KEY_NOTIF_TITLE)) && tp->type == TUPLE_CSTRING && strncmp(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1)) { strncpy(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1); nchg = true; }
 #endif
         if (nchg) { s_mq[MQ_NOTIF].off = 0; if (s_notif_layer) layer_mark_dirty(s_notif_layer); rows_dirty(); }   // a new title starts at rest
+        if ((tp = dict_find(iter, MESSAGE_KEY_GLANCE_LEN)) && tp->value->int32 >= 15 && tp->value->int32 <= 180) pset_int(PK_GLANCE_S, &s_glance_s, (int)tp->value->int32);
         if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
 #if defined(PBL_HEALTH)
             if (!s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
@@ -2575,6 +2579,7 @@ static void load_persist(void) {
     if (persist_exists(PK_CUR_E)) s_cur_e = persist_read_int(PK_CUR_E);
     if (persist_exists(PK_CUR_T)) persist_read_string(PK_CUR_T, s_cur_t, sizeof(s_cur_t));
     if (persist_exists(PK_TEXT)) persist_read_string(PK_TEXT, s_text, sizeof(s_text));
+    if (persist_exists(PK_GLANCE_S)) s_glance_s = persist_read_int(PK_GLANCE_S);
     if (persist_exists(PK_HR_PERIOD)) s_hr_period = persist_read_int(PK_HR_PERIOD);
     if (persist_exists(PK_MEET_LEAD)) s_meet_lead = persist_read_int(PK_MEET_LEAD);
 #if defined(PBL_HEALTH)

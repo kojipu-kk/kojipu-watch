@@ -70,7 +70,8 @@
       "MEET_LEAD",
       "CLOCK_ITEM",
       "RAIN_AT",
-      "RAIN_ID"
+      "RAIN_ID",
+      "GLANCE_LEN"
     ],
     "resources": {
       "media": [
