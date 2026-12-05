@@ -389,6 +389,7 @@ function faceDict() {
     COUNTDOWN: CONFIG.countdown.utc || 0,
     COUNT_LABEL: CONFIG.countdown.label,
     STEPS_GOAL: CONFIG.stepsGoal,
+    LOW_POWER: CONFIG.lowPower,   // % (0 off)
     HEALTH_EVERY: (CONFIG.refresh && CONFIG.refresh.health) || 0,   // seconds; 0 auto
     TEXT: CONFIG.text || '',
     MEET_LEAD: typeof CONFIG.meetingLead === 'number' ? CONFIG.meetingLead : 15,   // minutes

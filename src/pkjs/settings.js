@@ -106,6 +106,7 @@ var OPTION_DEFAULTS = {
   countdown: { label: '', at: '' },     // label up to 3 characters; at 'YYYY-MM-DDTHH:MM' phone time ('' none)
   clockItem: '',                        // the item to the right of the small Main Clock ('' none; not a compact time or place)
   stepsGoal: 0,                         // steps a day, or 0: a typical day on this watch
+  lowPower: 20,                         // low power mode below this battery level (%), 0 off
   aqi: 'eu',                            // air quality scale: 'eu' (European AQI) or 'us' (US AQI)
   // A happy face instead of the sun on a clear day: the weather row, and the weather slot items
   // (time rows and place weather carry their own `happyClear`).
@@ -117,7 +118,7 @@ var OPTION_DEFAULTS = {
 };
 var CHOICES = {
   clock: ['auto', '24', '12'], temp: ['auto', 'C', 'F'], date: ['auto', 'DM', 'MD'],
-  seconds: ['off', 'glance', 'always'], glanceMinutes: [0.25, 0.5, 1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number']
+  seconds: ['off', 'glance', 'always'], glanceMinutes: [0.25, 0.5, 1, 2, 3], cityRows: ['weather', 'ampm'], timeAlign: ['left', 'center'], battery: ['icon', 'number'], lowPower: [0, 10, 20, 30]
 };
 
 // A copy with every missing option filled from OPTION_DEFAULTS (present values untouched).
@@ -144,7 +145,7 @@ function withDefaults(s) {
   if (o.refresh && typeof o.refresh === 'object' && !isArray(o.refresh)) Object.keys(OPTION_DEFAULTS.refresh).forEach(function (k) { if (o.refresh[k] === undefined) o.refresh[k] = OPTION_DEFAULTS.refresh[k]; });
   ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
   if (o.textLabels === undefined) o.textLabels = [];
-  ['rainWarn', 'rainBuzz', 'clockItem', 'zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
+  ['rainWarn', 'rainBuzz', 'clockItem', 'zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'lowPower', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
   ['zoneItems', 'placeItems'].forEach(function (k) {   // fewer places than numbers: the rest from the defaults
     if (isArray(o[k])) for (var i = o[k].length; i < OPTION_DEFAULTS[k].length; i++) o[k].push(clone(OPTION_DEFAULTS[k][i]));
   });
@@ -262,6 +263,7 @@ function validate(s, tzRules, icons) {
   if (!u || typeof u !== 'object' || isArray(u)) err('units: missing');
   else { oneOf(u.clock, CHOICES.clock, 'units.clock'); oneOf(u.temp, CHOICES.temp, 'units.temp'); oneOf(u.date, CHOICES.date, 'units.date'); }
   oneOf(s.seconds, CHOICES.seconds, 'seconds');
+  oneOf(s.lowPower, CHOICES.lowPower, 'lowPower');
   var g = s.glance;
   if (!g || typeof g !== 'object' || isArray(g) ||
       !['on', 'scroll', 'battery', 'heartRate', 'buzz'].every(function (k) { return typeof g[k] === 'boolean'; })) err('glance: on, scroll, battery, heartRate and buzz on or off');
@@ -323,7 +325,7 @@ function normalize(s) {
     units: clone(s.units), seconds: s.seconds,
     glance: { on: s.glance.on, minutes: s.glance.minutes, scroll: s.glance.scroll, battery: s.glance.battery,
               heartRate: s.glance.heartRate, buzz: s.glance.buzz },
-    calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
+    lowPower: s.lowPower, calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
     leadingZero: s.leadingZero, clockStatus: s.clockStatus, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
     refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate, health: s.refresh.health }, calendarSource: s.calendarSource, text: s.text,
     zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi, rainWarn: s.rainWarn, rainBuzz: s.rainBuzz, clockItem: s.clockItem,

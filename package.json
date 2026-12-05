@@ -72,7 +72,8 @@
       "RAIN_AT",
       "RAIN_ID",
       "GLANCE_LEN",
-      "HEALTH_EVERY"
+      "HEALTH_EVERY",
+      "LOW_POWER"
     ],
     "resources": {
       "media": [

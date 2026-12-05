@@ -96,6 +96,7 @@
 #define PK_RAIN_ID   52   // the last rain warning that buzzed
 #define PK_GLANCE_S  53   // Glance length (s)
 #define PK_HEALTH_EVERY 54 // health items refresh: 0 auto (as the watch reports), 10 or 60 s
+#define PK_LOW_PCT   55   // low power mode below this battery level (%), 0 off
 #define PK_WX_AT     48   // when the weather here last came (epoch s)
 #define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
@@ -320,13 +321,19 @@ static int  s_opts = OPT_COLON_ACC;   // OPTIONS bits (above); until the phone s
 static int  secs_mode(void) { int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m; }
 static int  s_glance_s = 60;          // Glance length: 15, 30, 60, 120 or 180 s
 static int  s_health_every = 0;       // health items refresh: 0 auto, 10 or 60 s
+// LOW POWER: below s_low_pct battery (not charging) the face slows down like quiet mode but
+// keeps the Glance: no seconds, no live heart rate, each long text scrolls once, health once a
+// minute, and the phone updates as at night.
+static int  s_low_pct = 20;           // 0: off
+static bool s_low = false;            // in low power mode now
+static int  health_every(void) { return s_low ? 60 : s_health_every; }
 static AppTimer *s_health_timer = NULL;  // the 10 s health read
 static time_t s_secs_end = 0;         // a Glance under a minute: when its seconds stop
 static bool is_12h(void) {
     int c = s_opts & OPT_CLOCK_MASK;
     return c == 2 || (c == 0 && !clock_is_24h_style());
 }
-static bool secs_shown(void) { return strchr(s_layout, 'T') && (s_secs_active || secs_mode() == SECS_ALWAYS); }   // the small Main Clock has none
+static bool secs_shown(void) { return !s_low && strchr(s_layout, 'T') && (s_secs_active || secs_mode() == SECS_ALWAYS); }   // the small Main Clock has none
 static char s_ampm[3] = "AM";
 static char s_badge_icon[8] = "", s_badge_txt[52] = "";   // text: up to 50 (it scrolls)  // badge, from pkjs config (none by default)
 #define BD_MARGIN 1                       // clear space either side of the badge, past the 4 px item gap
@@ -1162,6 +1169,7 @@ static void pulse_tick(void *data) {
 }
 static void hr_live_set(bool on) {
     if (on && compute_pzone() == PZ_QUIET) return;   // no sensors in DND
+    if (on && s_low) return;                         // nor in low power mode
     if (on && battery_state_service_peek().is_charging) return;   // no MEASURE while charging
     if (on && !item_shown(IT_HR)) return;                          // no heart rate on the face, no sensor
     if (on == s_hr_live) return;
@@ -1193,9 +1201,9 @@ static void glance_end(void *data) {
 }
 static void on_activity(void) {
     if (s_opts & OPT_NO_GLANCE) return;   // Glance switched off in the settings
-    wake_seconds();
+    if (!s_low) wake_seconds();           // low power: no seconds
     if (!(s_opts & OPT_G_NO_SCROLL)) {
-        s_scroll_deadline = now_ms() + (uint64_t)s_glance_s * 1000 - GLANCE_SCROLL_MARGIN_MS;
+        s_scroll_deadline = s_low ? 0 : now_ms() + (uint64_t)s_glance_s * 1000 - GLANCE_SCROLL_MARGIN_MS;   // low power: one pass
         start_title_scroll(); start_mq_scroll();
     }
     if (!(s_opts & OPT_G_NO_BATT)) {      // battery level beside the icon, charging or not
@@ -1972,12 +1980,12 @@ static void update_health(void) { update_health_from(true); }
 // Health every 10 s: read the items, and redraw only when one has changed.
 static void health_poll(void *data) {
     s_health_timer = NULL;
-    if (s_health_every != 10 || !health_shown()) return;
+    if (health_every() != 10 || !health_shown()) return;
     update_health_from(false);
     s_health_timer = app_timer_register(10000, health_poll, NULL);
 }
 static void health_timer_set(void) {   // after any settings message (the setting, rows, layout) and at start
-    bool want = s_health_every == 10 && health_shown();
+    bool want = health_every() == 10 && health_shown();
     if (want && s_health_timer) return;   // already running: keep its pace
     if (s_health_timer) { app_timer_cancel(s_health_timer); s_health_timer = NULL; }
     if (want) s_health_timer = app_timer_register(10000, health_poll, NULL);
@@ -2017,13 +2025,15 @@ static void health_handler(HealthEventType event, void *context) {
 #if defined(PBL_HEALTH)
     if (event == HealthEventHeartRateUpdate) update_hr();
     else if (event == HealthEventSignificantUpdate) update_health();   // a new day, or history changed
-    else if ((event == HealthEventMovementUpdate || event == HealthEventSleepUpdate) && !s_health_every)
+    else if ((event == HealthEventMovementUpdate || event == HealthEventSleepUpdate) && !health_every())
         update_health_from(false);   // auto: as the watch reports (10 s and a minute keep their own pace)
 #endif
 }
 
+static void reconfigure_soon(void);
 static void battery_callback(BatteryChargeState state) {
     s_battery_level = state.charge_percent;
+    reconfigure_soon();   // low power mode follows the level and the charger
     if (state.is_charging && s_hr_live) hr_live_set(false);   // plugged in: stop MEASURE
     rows_dirty();
     if (s_time_layer) layer_mark_dirty(s_time_layer);   // its charging icon
@@ -2049,11 +2059,24 @@ static int compute_pzone(void) {
 // Set the tick rate (second only while showing seconds, else minute), HR visibility,
 // shake/touch sensors (off in QUIET), and the phone sync rate. Idempotent — only acts on
 // real changes, so it's safe to call every tick.
+static bool low_power(void) {
+    if (!s_low_pct) return false;
+    BatteryChargeState b = battery_state_service_peek();
+    return !b.is_charging && !b.is_plugged && b.charge_percent < s_low_pct;
+}
+static int s_phone_pz = -1;   // the power zone the phone was last told (DND or low power: quiet)
 static void reconfigure(void) {
     int z = compute_pzone();
     bool dnd = (z == PZ_QUIET);
-    bool want_secs = (!dnd && secs_shown());
     bool changed = false;
+    bool low = low_power();
+    if (low != s_low) {
+        s_low = low; changed = true;
+        if (low) { hr_live_set(false); s_secs_active = false; s_secs_stopping = false; s_secs_zeros = 0;
+                   s_scroll_deadline = 0; }   // a scroll under way ends with its pass
+        health_timer_set();
+    }
+    bool want_secs = (!dnd && secs_shown());
 
     int want_tick = want_secs ? 1 : 0;
     if (want_tick != s_applied_tick) {
@@ -2087,15 +2110,15 @@ static void reconfigure(void) {
         // :00. A glance is a thing you asked for now; it does not survive the night.
         s_secs_active = false; s_secs_stopping = false; s_secs_zeros = 0;
     }
-    if (z != s_pzone) {                        // zone changed -> tell pkjs the sync rate
-        s_pzone = z;
+    if (z != s_pzone) { s_pzone = z; changed = true; }
+    int pz = s_low ? PZ_QUIET : z;
+    if (pz != s_phone_pz) {                    // the phone's sync rate: quiet in DND and low power
         DictionaryIterator *it;
         if (app_message_outbox_begin(&it) == APP_MSG_OK) {
-            dict_write_uint8(it, MESSAGE_KEY_POWER_ZONE, (uint8_t)z);
+            dict_write_uint8(it, MESSAGE_KEY_POWER_ZONE, (uint8_t)pz);
             if (s_tzname[0]) dict_write_cstring(it, MESSAGE_KEY_WATCH_TZ, s_tzname);
-            app_message_outbox_send();
+            if (app_message_outbox_send() == APP_MSG_OK) s_phone_pz = pz;   // else told on the next check
         }
-        changed = true;
     }
     if (changed) {
         if (s_time_layer) layer_mark_dirty(s_time_layer);
@@ -2158,7 +2181,7 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     bool secs = (s_applied_tick == 1);              // showing seconds this tick?
     update_time(!secs || tick_time->tm_sec == 0);   // per-second: only the time redraws
     if (s_show_hr && (!secs || tick_time->tm_sec == 0)) update_hr();   // HR ~once/min
-    if ((!secs || tick_time->tm_sec == 0) && s_health_every != 10) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
+    if ((!secs || tick_time->tm_sec == 0) && health_every() != 10) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
     bool was_active = s_secs_active, was_stopping = s_secs_stopping;
 
     if (secs && s_secs_active) {                    // count down to the last :00
@@ -2198,6 +2221,7 @@ static bool pset_str(uint32_t key, char *dst, size_t sz, const char *val) {
 // A message that did not reach the phone: if it was the time zone, it goes again next minute.
 static void outbox_failed_callback(DictionaryIterator *iter, AppMessageResult reason, void *context) {
     if (dict_find(iter, MESSAGE_KEY_WATCH_TZ)) s_tz_unsent = true;
+    if (dict_find(iter, MESSAGE_KEY_POWER_ZONE)) s_phone_pz = -1;   // told again on the next check
 }
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
 #if TT_DEV_STATE == 10
@@ -2295,6 +2319,8 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((tp = dict_find(iter, MESSAGE_KEY_COUNT_LABEL))) pset_str(PK_CD_LBL, s_cd_lbl, sizeof(s_cd_lbl), tp->value->cstring);
     if ((tp = dict_find(iter, MESSAGE_KEY_GLANCE_LEN)) && tp->value->int32 >= 15 && tp->value->int32 <= 180) pset_int(PK_GLANCE_S, &s_glance_s, (int)tp->value->int32);
     if ((tp = dict_find(iter, MESSAGE_KEY_STEPS_GOAL)) && pset_int(PK_SGOAL, &s_steps_goal, (int)tp->value->int32)) update_health();
+    if ((tp = dict_find(iter, MESSAGE_KEY_LOW_POWER)) && (tp->value->int32 == 0 || tp->value->int32 == 10 ||
+        tp->value->int32 == 20 || tp->value->int32 == 30)) pset_int(PK_LOW_PCT, &s_low_pct, (int)tp->value->int32);   // reconfigure below applies it
     if ((tp = dict_find(iter, MESSAGE_KEY_HEALTH_EVERY)) && (tp->value->int32 == 0 || tp->value->int32 == 10 || tp->value->int32 == 60) &&
         pset_int(PK_HEALTH_EVERY, &s_health_every, (int)tp->value->int32)) update_health();
     if ((tp = dict_find(iter, MESSAGE_KEY_ZROWS)) && tp->type == TUPLE_BYTE_ARRAY && zrows_parse(tp->value->data, tp->length)) {
@@ -2687,6 +2713,7 @@ static void load_persist(void) {
     if (persist_exists(PK_TEXT)) persist_read_string(PK_TEXT, s_text, sizeof(s_text));
     if (persist_exists(PK_GLANCE_S)) s_glance_s = persist_read_int(PK_GLANCE_S);
     if (persist_exists(PK_HEALTH_EVERY)) s_health_every = persist_read_int(PK_HEALTH_EVERY);
+    if (persist_exists(PK_LOW_PCT)) s_low_pct = persist_read_int(PK_LOW_PCT);
     if (persist_exists(PK_HR_PERIOD)) s_hr_period = persist_read_int(PK_HR_PERIOD);
     if (persist_exists(PK_MEET_LEAD)) s_meet_lead = persist_read_int(PK_MEET_LEAD);
 #if defined(PBL_HEALTH)
@@ -2733,7 +2760,7 @@ static void init(void) {
     health_timer_set();
     app_message_register_inbox_received(inbox_received_callback);
     app_message_register_outbox_failed(outbox_failed_callback);
-    app_message_open(512, 64);
+    app_message_open(768, 64);   // the largest face message is about 520 bytes (test/settings.test.js)
     app_timer_register(2000, hello_phone, (void *)(intptr_t)0);
     reconfigure();   // minute tick by default + shake/touch sensors + notifies pkjs
 #if TT_DEV_STATE == 9

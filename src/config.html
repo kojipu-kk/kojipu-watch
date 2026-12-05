@@ -346,6 +346,8 @@
       <div class="sub" data-t="taps"></div>
       <label class="row"><span data-t="glance">Glance (shake your wrist)</span><input type="checkbox" class="toggle" id="optGlance"></label>
       <div class="row" id="glanceMoreRow"><span data-t="glanceMore">Glance settings</span><button type="button" class="btn" id="glanceMore" data-t="edit">Edit</button></div>
+      <label class="row"><span data-t="lowPower">Low power mode</span><select id="optLowPower"></select></label>
+      <p class="hint" data-t="lowPowerHint"></p>
     </section>
 
 
@@ -530,6 +532,8 @@
       rainWarn: 'Rain warning', rainLevels: { 0: 'Off', 40: 'From 40%', 60: 'From 60%', 80: 'From 80%' }, rainBuzz: 'Buzz when a rain warning starts',
       rainHint: "When rain is likely in the next 3 hours, the row lights up with the chance and when it starts. The buzz is three short pulses, once per warning, and never during Do Not Disturb.",
       happyClear: 'Happy face for clear weather',
+      lowPower: 'Low power mode', lowPowerOpts: function (n) { return n ? 'Below ' + n + '%' : 'Off'; },
+      lowPowerHint: 'Below this battery level, and not charging, the face saves power: no seconds and no live heart rate, long text scrolls once, health items update once a minute, and the phone sends updates less often, as at night. A wrist shake still brings the Glance.',
       glanceMore: 'Glance settings', glanceOnlyShown: 'Battery level and live heart rate are offered only when a row on the face shows that item.',
       taps: 'Glance and buzzes', seconds: 'Seconds', glance: 'Glance (shake your wrist)', glanceLen: 'Glance length',
       gScroll: 'Scroll long text', gBattery: 'Battery level', gHeart: 'Live heart rate', tickBuzz: 'Buzz at each new minute',
@@ -687,6 +691,8 @@
       rainWarn: '雨の警告', rainLevels: { 0: 'オフ', 40: '40% から', 60: '60% から', 80: '80% から' }, rainBuzz: '雨の警告の開始時に振動',
       rainHint: "3時間以内に雨が降りそうなとき、この行が反転し、降水確率と降り始めの時刻を表示します。振動は警告ごとに1回（短く3回）で、おやすみモード中は振動しません。",
       happyClear: '晴れの日はスマイル',
+      lowPower: '省電力モード', lowPowerOpts: function (n) { return n ? n + '% 未満' : 'オフ'; },
+      lowPowerHint: 'バッテリーがこの値を下回り、充電していないときは省電力になります。秒とリアルタイムの心拍数は表示せず、長い文字は 1 回だけスクロールし、健康データは 1 分ごとに更新し、スマートフォンからの更新は夜間と同じく少なくなります。手首を振るとグランスは表示されます。',
       glanceMore: 'グランスの設定', glanceOnlyShown: 'バッテリー残量と心拍数のリアルタイム表示は、その項目をフェイスの行に表示しているときだけ選べます。',
       taps: 'グランスと振動', seconds: '秒', glance: 'グランス（手首を振る）', glanceLen: 'グランスの長さ',
       gScroll: '長いテキストをスクロール', gBattery: 'バッテリー残量', gHeart: '心拍数のリアルタイム表示', tickBuzz: '分が変わるときに振動',
@@ -2390,6 +2396,9 @@
     [0, 5, 10, 15, 30, 60].forEach(function (n) { var o = el('option', '', t('meetLeads')(n)); o.value = n; ml.appendChild(o); });
     ml.value = typeof s.meetingLead === 'number' ? s.meetingLead : 15;
     $('optLeadZero').checked = s.leadingZero;
+    var lp = $('optLowPower'); lp.innerHTML = '';
+    [0, 10, 20, 30].forEach(function (v) { var o = el('option', '', t('lowPowerOpts')(v)); o.value = v; lp.appendChild(o); });
+    lp.value = s.lowPower === undefined ? 20 : s.lowPower;
     var cs = $('optCalSource'); cs.innerHTML = '';
     ['phone', 'server'].forEach(function (v) { var o = el('option', '', t('calSources')[v]); o.value = v; cs.appendChild(o); });
     cs.value = info.calendarServer && s.calendarSource !== 'phone' ? 'server' : 'phone';   // auto shows as the server here
@@ -2449,6 +2458,7 @@
   // the highlight and the buzz (with buzzes on) this long before a meeting
   $('optMeetLead').onchange = function () { s.meetingLead = +this.value; markDirty(); };
   $('optLeadZero').onchange = function () { s.leadingZero = this.checked; markDirty(); };
+  $('optLowPower').onchange = function () { s.lowPower = +this.value; markDirty(); };
   $('optColonAcc').onchange = function () { s.colonAccent = this.checked; markDirty(); };
   $('optClockStatus').onchange = function () { s.clockStatus = this.checked; markDirty(); renderPreview(); };
   $('optDndIcon').onchange = function () { s.dndIcon = this.checked; markDirty(); };
@@ -2694,6 +2704,7 @@
     if (n.calendarSource === undefined) n.calendarSource = d.calendarSource || 'auto';
     if (n.text === undefined) n.text = d.text || '';
     if (n.notifCount === undefined) n.notifCount = true;
+    if (n.lowPower === undefined) n.lowPower = 20;
     if (!Array.isArray(n.statusHide)) n.statusHide = [];
     n.refresh = Object.assign({ weather: 30, calendar: 15, heartRate: 0, health: 0 }, n.refresh || {});
     ['zoneItems', 'countdown', 'stepsGoal', 'aqi'].forEach(function (k) { if (n[k] === undefined) n[k] = copy(d[k]); });

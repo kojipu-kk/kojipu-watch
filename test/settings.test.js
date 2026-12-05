@@ -682,7 +682,7 @@ ask({ type: 'set', settings: ml3, preset: ask({ type: 'get' }).info.active });
 check('meeting warning defaults to 15 min', sent.some(function (d) { return d.MEET_LEAD === 15; }));
 ask({ type: 'set', settings: next, preset: ask({ type: 'get' }).info.active });
 
-// The face message reaches the watch whole: the largest one must fit its 512-byte inbox
+// The face message reaches the watch whole: the largest one must fit its 768-byte inbox
 // (main.c app_message_open). AppMessage: 1 byte header, each tuple 7 bytes plus its data.
 function dictBytes(d) {
   return 1 + Object.keys(d).reduce(function (n, k) {
@@ -698,7 +698,7 @@ big.countdown = { label: 'NYE', at: '2027-01-01T00:00' };
 sent = [];
 var bigR = ask({ type: 'set', settings: big, preset: ask({ type: 'get' }).info.active });
 var bigFace = sent.filter(function (d) { return d.LAYOUT !== undefined; })[0];
-check('largest face message fits the watch inbox', bigR.ok && bigFace && dictBytes(bigFace) <= 512 && dictBytes(bigFace) > 450,
+check('largest face message fits the watch inbox', bigR.ok && bigFace && dictBytes(bigFace) <= 768 && dictBytes(bigFace) > 450,
   bigFace ? dictBytes(bigFace) + ' bytes' : JSON.stringify(bigR));
 ask({ type: 'set', settings: next, preset: ask({ type: 'get' }).info.active });
 
@@ -831,6 +831,16 @@ check('a city time is no clock item', ask({ type: 'set', settings: badCk }).ok =
   check('a new notification retries after a minute, whatever came before', n === 8, String(n));
   Pebble.sendAppMessage = was; Date.now = realNow; tt.forgetDelivered(); tt.notifTest.reset();
 })();
+
+// Low power mode: below 20% by default (old faces too), Off/10/20/30 only, sent to the watch.
+check('low power starts at 20%', next.lowPower === 20 && sent.length >= 0, String(next.lowPower));
+var lpOld = copy(next); delete lpOld.lowPower;
+check('a face from before low power gets 20%', reload(lpOld).lowPower === 20, String(reload(lpOld).lowPower));
+var lpOff = copy(next); lpOff.lowPower = 0;
+sent = []; var lpR = ask({ type: 'set', settings: lpOff, preset: ask({ type: 'get' }).info.active });
+check('low power off reaches the watch', lpR.ok && sent.some(function (d) { return d.LOW_POWER === 0; }) && reload(lpOff).lowPower === 0, JSON.stringify(lpR.errors));
+var lpBad = copy(next); lpBad.lowPower = 25;
+check('low power at 25% is refused', ask({ type: 'set', settings: lpBad }).ok === false);
 
 // Unknown and malformed messages answer with an error instead of throwing.
 check('unknown type', ask({ type: 'nope' }).ok === false);
