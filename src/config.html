@@ -359,6 +359,7 @@
         <p class="hint credit"><span data-t="wxCredit">Weather data by</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p></div>
       <div id="grp-refresh-cal"><label class="row"><span data-t="refreshCal">Calendar updates</span><select id="optRefreshCal"></select></label></div>
       <div id="grp-refresh-hr"><label class="row"><span data-t="refreshHr">Heart rate measured</span><select id="optRefreshHr"></select></label></div>
+      <div id="grp-refresh-health"><label class="row"><span data-t="refreshHealth">Health updates</span><select id="optRefreshHealth"></select></label></div>
       <div id="grp-icon">
       <label class="row"><span data-t="showIcon">Show the icon</span><input type="checkbox" class="toggle" id="optItemIcon"></label>
       <p class="hint" id="iconHint"></p>
@@ -538,7 +539,8 @@
       textLabel: 'Text', textHint: "Up to 24 characters. Letters, digits, spaces and plain punctuation such as ! ? . , - all work. Accented letters, curly quotes and other scripts are left out. Longer text uses a smaller font, and scrolls during a Glance when it still does not fit.",
       stBluetooth: 'Bluetooth lost', stDnd: 'Do Not Disturb', stCharging: 'Charging',
       sourceCode: 'Source code on GitHub', privacy: 'Privacy', fontLicence: 'Font licence',
-      refreshWx: 'Weather updates', wxCredit: 'Weather data by', aqiCredit: 'Air quality data from', refreshCal: 'Calendar updates', refreshHr: 'Heart rate measured',
+      refreshWx: 'Weather updates', wxCredit: 'Weather data by', aqiCredit: 'Air quality data from', refreshCal: 'Calendar updates', refreshHr: 'Heart rate measured', refreshHealth: 'Health updates',
+      refreshHealthOpts: function (n) { return n === 10 ? 'Every 10 seconds' : n === 60 ? 'Every minute' : 'Auto'; },
       refreshWxOpts: function (n) { return 'Every ' + n + ' min'; }, refreshHrOpts: function (n) { return n ? (n === 1 ? 'Every minute' : 'Every ' + n + ' min') : 'The watch\'s own (about 10 min)'; },
       helpTitle: { about: "About", data: "Data", battery: "Battery" },
       impact: { low: "low impact", med: "medium impact", high: "high impact" },
@@ -564,7 +566,9 @@
         weather: "Open-Meteo over the internet, for where your phone is. Without the Location permission it uses one of your cities in the watch's time zone instead. Your phone fetches it every {wx} minutes, less often at night.",
         aqi: "Open-Meteo air quality over the internet, for where your phone is. Without the Location permission it uses one of your cities in the watch's time zone instead. It comes with the weather, every {wx} minutes.",
         hr: "The watch's heart-rate sensor, measuring {hr}.",
-        health: "The watch's own health tracking.",
+        health0: "The watch's own health tracking. It updates as the watch reports new data, and at least once a minute.",
+        health10: "The watch's own health tracking, read every 10 seconds.",
+        health60: "The watch's own health tracking, read once a minute.",
         watch: "Worked out on the watch itself. No phone or internet needed.",
         calendarPhone: "Your phone's calendars, read through the Pebble app. Only the calendars turned on in the Pebble app appear, and declined meetings may still show. It needs the Calendar permission.",
         calendarServer: "Your own server over the internet. Your phone fetches it every {cal} minutes, less often at night.",
@@ -586,7 +590,9 @@
         calSlow: "Your phone sends the watch a small update about once a minute. That costs little.",
         calServerSlow: "Checking your server every {cal} minutes costs little.",
         notifications: "Your phone sends the watch a small update about once a minute, and when a notification arrives. That costs little.",
-        health: "Nothing extra: the watch tracks this whether it's shown or not.",
+        health0: "Nothing extra to measure: the watch tracks this whether it's shown or not. The face redraws each time new data comes in, which is often while you walk.",
+        health10: "Nothing extra to measure. The watch wakes every 10 seconds to read it, and redraws only when something has changed.",
+        health60: "Nothing extra to measure, and the fewest redraws: one a minute.",
         watch: "Nothing to fetch or measure."
       },
       notifCount: 'Show the count',
@@ -690,7 +696,8 @@
       textLabel: 'テキスト', textHint: "24文字まで。半角の英数字、スペース、記号（! ? . , - など）が使えます。アクセント付きの文字、全角の記号、他の文字体系は省かれます。長い文字は小さいフォントになり、それでも入らないときはグランス中にスクロールします。",
       stBluetooth: 'Bluetooth 切断', stDnd: 'おやすみモード', stCharging: '充電中',
       sourceCode: 'GitHub のソースコード', privacy: 'プライバシー', fontLicence: 'フォントのライセンス',
-      refreshWx: '天気の更新', wxCredit: '気象データ提供:', aqiCredit: '大気質データ提供:', refreshCal: 'カレンダーの更新', refreshHr: '心拍数の測定',
+      refreshWx: '天気の更新', wxCredit: '気象データ提供:', aqiCredit: '大気質データ提供:', refreshCal: 'カレンダーの更新', refreshHr: '心拍数の測定', refreshHealth: '健康データの更新',
+      refreshHealthOpts: function (n) { return n === 10 ? '10 秒ごと' : n === 60 ? '1 分ごと' : '自動'; },
       refreshWxOpts: function (n) { return n + ' 分ごと'; }, refreshHrOpts: function (n) { return n ? (n === 1 ? '1 分ごと' : n + ' 分ごと') : 'ウォッチの標準（約 10 分）'; },
       helpTitle: { about: "説明", data: "データ", battery: "バッテリー" },
       impact: { low: "影響小", med: "影響中", high: "影響大" },
@@ -716,7 +723,9 @@
         weather: "インターネット経由の Open-Meteo（スマートフォンの現在地）。位置情報の許可がない場合は、ウォッチのタイムゾーンにある都市を使います。スマートフォンが {wx} 分ごとに取得し、夜間は間隔が長くなります。",
         aqi: "インターネット経由の Open-Meteo の大気質（スマートフォンの現在地）。位置情報の許可がない場合は、ウォッチのタイムゾーンにある都市を使います。天気と一緒に {wx} 分ごとに取得します。",
         hr: "ウォッチの心拍センサーで、{hr}測定します。",
-        health: "ウォッチ自身の健康データです。",
+        health0: "ウォッチ自身の健康データです。ウォッチが新しいデータを報告するたびに、少なくとも 1 分に 1 回更新します。",
+        health10: "ウォッチ自身の健康データを 10 秒ごとに読みます。",
+        health60: "ウォッチ自身の健康データを 1 分に 1 回読みます。",
         watch: "ウォッチ自身で計算します。スマートフォンもインターネットも不要です。",
         calendarPhone: "Pebble アプリ経由でスマートフォンのカレンダーを読みます。Pebble アプリでオンにしたカレンダーだけが表示され、辞退した予定が出ることもあります。カレンダーの許可が必要です。",
         calendarServer: "インターネット経由の自分のサーバー。スマートフォンが {cal} 分ごとに取得し、夜間は間隔が長くなります。",
@@ -738,7 +747,9 @@
         calSlow: "スマートフォンが約 1 分ごとに小さな更新をウォッチに送ります。負担はわずかです。",
         calServerSlow: "{cal} 分ごとのサーバー確認の負担はわずかです。",
         notifications: "スマートフォンが約 1 分ごとと通知が届いたときに、小さな更新をウォッチに送ります。負担はわずかです。",
-        health: "追加の負担はありません。表示しなくてもウォッチは記録しています。",
+        health0: "追加の測定はありません。表示しなくてもウォッチは記録しています。新しいデータが来るたびに画面を描き直すので、歩いている間は頻繁です。",
+        health10: "追加の測定はありません。ウォッチが 10 秒ごとに起きて読み、変わったときだけ描き直します。",
+        health60: "追加の測定はなく、描き直しは 1 分に 1 回で、いちばん少なくなります。",
         watch: "取得も測定もしないので、負担はありません。"
       },
       notifCount: '件数を表示',
@@ -1280,7 +1291,7 @@
   var heldGroup = null;   // the option group an open item sheet shows (a row sheet rebuild leaves it there)
   var heldGroups = [];   // the groups an open complication sheet shows
   function park() {
-    ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (id !== heldGroup && heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
+    ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-refresh-health', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (id !== heldGroup && heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
     $('slots').parentNode.insertBefore($('rowsNote'), $('slots').nextSibling);   // the "row too full" note, back under the list
   }
   // A settings sheet's foot: Back (grey) leaves without its changes, Save keeps them (in the
@@ -1319,7 +1330,7 @@
   // the battery keeps its own field (icon or number); the others are listed in textLabels
   function iconOn(kind) { return kind === 'battery' ? s.battery !== 'number' : (s.textLabels || []).indexOf(kind) < 0; }   // meeting: its buzzes
   // a gear for items with settings, and for those whose data comes from outside the watch (their data line)
-  function itemHasSettings(x) { return !!ITEM_GROUP[x] || !!compactRef(x) || ['weatherIcon', 'weatherCond', 'weatherHere', 'temperature', 'hiLo', 'notifications'].indexOf(x) >= 0; }
+  function itemHasSettings(x) { return !!ITEM_GROUP[x] || !!compactRef(x) || !!REFRESH_GROUP[DATA_KIND[x]] || ['weatherIcon', 'weatherCond', 'weatherHere', 'temperature', 'hiLo', 'notifications'].indexOf(x) >= 0; }
   // A compact form's place: a time zone (any place), or place weather (needs a city), with its happy face switch.
   function editCompact(x) {
     var c = compactRef(x), list = s[c.list];
@@ -1333,7 +1344,7 @@
                     stepsTypical: 'health', stepsGoal: 'health', stepsLeft: 'health', battery: 'watch', status: 'watch',
                     meeting: 'calendar', notifications: 'notifications', countdown: 'watch', badge: 'watch', text: 'watch',
                     date: 'watch', fullDate: 'watch' };
-  var REFRESH_GROUP = { weather: 'grp-refresh-wx', aqi: 'grp-refresh-wx', hr: 'grp-refresh-hr' };
+  var REFRESH_GROUP = { weather: 'grp-refresh-wx', aqi: 'grp-refresh-wx', hr: 'grp-refresh-hr', health: 'grp-refresh-health' };
   // The help at the foot of a sheet: About (what it is), Data (where from, how often) and
   // Battery (low / medium / high, and why). Rebuilt in place when a setting changes it.
   function infoBox(kind, about, row) {
@@ -1360,7 +1371,7 @@
       case 'calendarPhone': data = D.calendarPhone; batt = ['low', B.calSlow]; break;
       case 'calendarServer': data = D.calendarServer; batt = cal < 15 ? ['med', B.calFast] : ['low', B.calServerSlow]; break;
       case 'notifications': data = D.notifications; batt = ['low', B.notifications]; break;
-      case 'health': data = D.health; batt = ['low', B.health]; break;
+      case 'health': var he = rf.health || 0; data = D['health' + he]; batt = [he === 10 ? 'med' : 'low', B['health' + he]]; break;
       default: data = D.watch; batt = ['low', B.watch];
     }
     box.innerHTML = '';
@@ -1401,6 +1412,7 @@
     if (ICON_KIND[x]) $('optItemIcon').setAttribute('data-kind', ICON_KIND[x]);
     var groups = (ITEM_GROUP[x] ? [ITEM_GROUP[x]] : []).concat(REFRESH_GROUP[DATA_KIND[x]] ? [REFRESH_GROUP[DATA_KIND[x]]] : []);
     if (x === 'meeting') groups.push('grp-refresh-cal');   // shown only while the server is the source
+    if (x === 'heartRateRange') groups.push('grp-refresh-health');   // read with the health items
     heldGroups = groups;
     groups.forEach(function (g) { body.appendChild($(g)); });
     var ABOUT_OF = { status: 'status', meeting: 'meetingCompact', notifications: 'notificationsCompact', text: 'text', weatherHere: 'weatherHere', heartRate: 'heartRate' };
@@ -2384,9 +2396,9 @@
     $('calSourceRow').hidden = !info.calendarServer;   // only a private build has its own server
     $('grp-refresh-cal').hidden = !(info.calendarServer && s.calendarSource !== 'phone');   // the server's interval only for the server
     $('optText').value = s.text || '';
-    var rf = s.refresh || { weather: 30, calendar: 15, heartRate: 0 };
+    var rf = s.refresh || { weather: 30, calendar: 15, heartRate: 0, health: 0 };
     [['optRefreshWx', 'weather', [10, 15, 30, 60, 120], 'refreshWxOpts'], ['optRefreshCal', 'calendar', [5, 10, 15, 30, 60], 'refreshWxOpts'],
-     ['optRefreshHr', 'heartRate', [0, 1, 2, 5, 10], 'refreshHrOpts']].forEach(function (r) {
+     ['optRefreshHr', 'heartRate', [0, 1, 2, 5, 10], 'refreshHrOpts'], ['optRefreshHealth', 'health', [0, 10, 60], 'refreshHealthOpts']].forEach(function (r) {
       var sel = $(r[0]); sel.innerHTML = '';
       r[2].forEach(function (v) { var o = el('option', '', t(r[3])(v)); o.value = v; sel.appendChild(o); });
       sel.value = rf[r[1]];
@@ -2683,7 +2695,7 @@
     if (n.text === undefined) n.text = d.text || '';
     if (n.notifCount === undefined) n.notifCount = true;
     if (!Array.isArray(n.statusHide)) n.statusHide = [];
-    n.refresh = Object.assign({ weather: 30, calendar: 15, heartRate: 0 }, n.refresh || {});
+    n.refresh = Object.assign({ weather: 30, calendar: 15, heartRate: 0, health: 0 }, n.refresh || {});
     ['zoneItems', 'countdown', 'stepsGoal', 'aqi'].forEach(function (k) { if (n[k] === undefined) n[k] = copy(d[k]); });
     if (n.colors === undefined) n.colors = Object.assign({}, d.colors);
     else if (n.colors && typeof n.colors.bg === 'string' && info && info.colors &&

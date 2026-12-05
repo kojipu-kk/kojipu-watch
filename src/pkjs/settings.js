@@ -36,7 +36,7 @@ var MAX_ZONES = 6, MAX_PLACES = 4;
 var LABEL_KINDS = ['heartRate', 'steps', 'rain', 'sun'];
 var MEETING_LEADS = [0, 5, 10, 15, 30, 60];   // minutes; 0: no warning
 var STATUS_ICONS = ['bluetooth', 'dnd', 'charging'];   // what the status item can show
-var REFRESH = { weather: [10, 15, 30, 60, 120], calendar: [5, 10, 15, 30, 60], heartRate: [0, 1, 2, 5, 10] };   // minutes   // items with an icon that can show letters instead   // compact time zones and place weather (the watch's MAX_SZ, MAX_W)
+var REFRESH = { weather: [10, 15, 30, 60, 120], calendar: [5, 10, 15, 30, 60], heartRate: [0, 1, 2, 5, 10], health: [0, 10, 60] };   // minutes (health: seconds, 0 auto)   // items with an icon that can show letters instead   // compact time zones and place weather (the watch's MAX_SZ, MAX_W)
 var MAX_ROWS = 7;   // every row can be a slot row (8 rows, at least one for the Main Clock)
 var DEFAULT_ROWS = [['day', 'badge', 'date'], ['heartRate', 'status', 'battery'], ['steps', 'distance'], ['sleep', 'calories']];
 function rowCount(layout) { return typeof layout === 'string' ? layout.split('H').length - 1 : 0; }
@@ -82,8 +82,9 @@ var OPTION_DEFAULTS = {
   notifCount: true,                     // the notifications row shows the count
   statusHide: [],                       // status icons switched off: bluetooth, dnd, charging
   // how often data is fetched or measured, in minutes: weather (overnight 2x and 4x), a private
-  // build's calendar server, heart rate outside a Glance (0: the watch's own, about 10 min)
-  refresh: { weather: 30, calendar: 15, heartRate: 0 },
+  // build's calendar server, heart rate outside a Glance (0: the watch's own, about 10 min);
+  // the health items in seconds: 0 auto (as the watch reports), 10 or 60
+  refresh: { weather: 30, calendar: 15, heartRate: 0, health: 0 },
   calendarSource: 'auto',               // next meeting: 'auto' (a private build's server if any, else the phone), 'phone', 'server'
   text: '',                             // the text complication: up to 24 plain characters
   // The two compact time zones (slot items zone1, zone2): places like time rows.
@@ -275,8 +276,8 @@ function validate(s, tzRules, icons) {
   if (!isArray(s.statusHide) || !s.statusHide.every(function (k, i) { return STATUS_ICONS.indexOf(k) >= 0 && s.statusHide.indexOf(k) === i; }))
     err('statusHide: some of ' + STATUS_ICONS.join(', '));
   var rf = s.refresh;
-  if (!rf || typeof rf !== 'object' || isArray(rf) || REFRESH.weather.indexOf(rf.weather) < 0 || REFRESH.calendar.indexOf(rf.calendar) < 0 || REFRESH.heartRate.indexOf(rf.heartRate) < 0)
-    err('refresh: weather ' + REFRESH.weather.join('/') + ', calendar ' + REFRESH.calendar.join('/') + ', heart rate ' + REFRESH.heartRate.join('/') + ' minutes');
+  if (!rf || typeof rf !== 'object' || isArray(rf) || REFRESH.weather.indexOf(rf.weather) < 0 || REFRESH.calendar.indexOf(rf.calendar) < 0 || REFRESH.heartRate.indexOf(rf.heartRate) < 0 || REFRESH.health.indexOf(rf.health) < 0)
+    err('refresh: weather ' + REFRESH.weather.join('/') + ', calendar ' + REFRESH.calendar.join('/') + ', heart rate ' + REFRESH.heartRate.join('/') + ' minutes, health ' + REFRESH.health.join('/') + ' seconds (0 auto)');
   if (!isArray(s.textLabels) || !s.textLabels.every(function (k, i) { return LABEL_KINDS.indexOf(k) >= 0 && s.textLabels.indexOf(k) === i; }))
     err('textLabels: some of ' + LABEL_KINDS.join(', '));
   oneOf(s.calendarSource, ['auto', 'phone', 'server'], 'calendarSource');
@@ -324,7 +325,7 @@ function normalize(s) {
               heartRate: s.glance.heartRate, buzz: s.glance.buzz },
     calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
     leadingZero: s.leadingZero, clockStatus: s.clockStatus, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
-    refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate }, calendarSource: s.calendarSource, text: s.text,
+    refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate, health: s.refresh.health }, calendarSource: s.calendarSource, text: s.text,
     zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi, rainWarn: s.rainWarn, rainBuzz: s.rainBuzz, clockItem: s.clockItem,
     weatherHere: { happyClear: s.weatherHere.happyClear }, weatherItems: { happyClear: s.weatherItems.happyClear },
     colors: s.colors.bg === COLORS.CUSTOM

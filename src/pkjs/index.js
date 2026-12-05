@@ -371,6 +371,7 @@ function faceDict() {
     COUNTDOWN: CONFIG.countdown.utc || 0,
     COUNT_LABEL: CONFIG.countdown.label,
     STEPS_GOAL: CONFIG.stepsGoal,
+    HEALTH_EVERY: (CONFIG.refresh && CONFIG.refresh.health) || 0,   // seconds; 0 auto
     TEXT: CONFIG.text || '',
     MEET_LEAD: typeof CONFIG.meetingLead === 'number' ? CONFIG.meetingLead : 15,   // minutes
     HR_PERIOD: (shown('heartRate') || shown('heartRateRange') ? ((CONFIG.refresh && CONFIG.refresh.heartRate) || 0) * 60 : 0)   // seconds; 0 the watch's own (and with no heart rate on the face)

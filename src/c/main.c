@@ -95,6 +95,7 @@
 #define PK_RAIN_AT   51   // the rain warning: the start of the hour it is for (epoch s, 0 none)
 #define PK_RAIN_ID   52   // the last rain warning that buzzed
 #define PK_GLANCE_S  53   // Glance length (s)
+#define PK_HEALTH_EVERY 54 // health items refresh: 0 auto (as the watch reports), 10 or 60 s
 #define PK_WX_AT     48   // when the weather here last came (epoch s)
 #define PK_PL_AT     49   // when the places' weather last came (epoch s)
 #define PK_MEET_LEAD 47   // the meeting warning: seconds before it starts (0: none)
@@ -309,6 +310,8 @@ static bool s_secs_stopping = false;  // last :00 shown — blank on the next ti
 static int  s_opts = OPT_COLON_ACC;   // OPTIONS bits (above); until the phone sends them, the default colon
 static int  secs_mode(void) { int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m; }
 static int  s_glance_s = 60;          // Glance length: 15, 30, 60, 120 or 180 s
+static int  s_health_every = 0;       // health items refresh: 0 auto, 10 or 60 s
+static AppTimer *s_health_timer = NULL;  // the 10 s health read
 static time_t s_secs_end = 0;         // a Glance under a minute: when its seconds stop
 static bool is_12h(void) {
     int c = s_opts & OPT_CLOCK_MASK;
@@ -1892,11 +1895,18 @@ static int hr_since(time_t start, time_t now, HealthAggregation a) {
     return v > 0 ? v : -1;
 }
 #endif
-static void update_health(void) {
+static bool health_shown(void) {   // any health item other than live heart rate
+    static const uint8_t HEALTH[] = { IT_STEPS, IT_DIST, IT_KCAL, IT_SLEEP, IT_ACTIVE, IT_HR_AVG, IT_HR_RANGE, IT_DEEP,
+                                      IT_STEPS_TYP, IT_STEPS_GOAL, IT_STEPS_LEFT };
+    for (unsigned i = 0; i < sizeof(HEALTH); i++) if (item_shown(HEALTH[i])) return true;
+    return false;
+}
+// Read the health items on the face. force: redraw even when no value changed.
+static void update_health_from(bool force) {
 #if defined(PBL_HEALTH)
-    bool any = false;
-    for (int id = IT_STEPS; id <= IT_MAX; id++) any = any || (id != IT_BATT && id != IT_STATUS && item_shown(id));
-    if (!any) return;
+    if (!health_shown()) return;
+    int was[] = { s_steps, s_dist_m, s_kcal, s_sleep_s, s_deep_s, s_active_s, s_hr_avg, s_hr_min, s_hr_max,
+                  s_steps_typ, s_steps_day_typ, s_dist_imperial };
     time_t now = time(NULL), start = time_start_of_today();
     // Each metric only while its item is on the face.
     #define HSUM(m, from) (health_service_metric_accessible((m), (from), now) & HealthServiceAccessibilityMaskAvailable \
@@ -1935,8 +1945,26 @@ static void update_health(void) {
     }
     s_dist_imperial = health_service_get_measurement_system_for_display(HealthMetricWalkedDistanceMeters)
                       == MeasurementSystemImperial;
+    int now_v[] = { s_steps, s_dist_m, s_kcal, s_sleep_s, s_deep_s, s_active_s, s_hr_avg, s_hr_min, s_hr_max,
+                    s_steps_typ, s_steps_day_typ, s_dist_imperial };
+    if (!force && memcmp(was, now_v, sizeof(was)) == 0) return;   // nothing new: no redraw
 #endif
     rows_dirty();
+}
+static void update_health(void) { update_health_from(true); }
+
+// Health every 10 s: read the items, and redraw only when one has changed.
+static void health_poll(void *data) {
+    s_health_timer = NULL;
+    if (s_health_every != 10 || !health_shown()) return;
+    update_health_from(false);
+    s_health_timer = app_timer_register(10000, health_poll, NULL);
+}
+static void health_timer_set(void) {   // after any settings message (the setting, rows, layout) and at start
+    bool want = s_health_every == 10 && health_shown();
+    if (want && s_health_timer) return;   // already running: keep its pace
+    if (s_health_timer) { app_timer_cancel(s_health_timer); s_health_timer = NULL; }
+    if (want) s_health_timer = app_timer_register(10000, health_poll, NULL);
 }
 
 static void update_hr(void) {
@@ -1958,8 +1986,9 @@ static void update_hr(void) {
 static void health_handler(HealthEventType event, void *context) {
 #if defined(PBL_HEALTH)
     if (event == HealthEventHeartRateUpdate) update_hr();
-    else if (event == HealthEventMovementUpdate || event == HealthEventSleepUpdate ||
-             event == HealthEventSignificantUpdate) update_health();
+    else if (event == HealthEventSignificantUpdate) update_health();   // a new day, or history changed
+    else if ((event == HealthEventMovementUpdate || event == HealthEventSleepUpdate) && !s_health_every)
+        update_health_from(false);   // auto: as the watch reports (10 s and a minute keep their own pace)
 #endif
 }
 
@@ -2099,7 +2128,7 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     bool secs = (s_applied_tick == 1);              // showing seconds this tick?
     update_time(!secs || tick_time->tm_sec == 0);   // per-second: only the time redraws
     if (s_show_hr && (!secs || tick_time->tm_sec == 0)) update_hr();   // HR ~once/min
-    if (!secs || tick_time->tm_sec == 0) update_health();            // averages, typical: once/min (no-op when none shown)
+    if (!secs || tick_time->tm_sec == 0) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
 
     if (secs && s_secs_active) {                    // count down to the last :00
         if (s_glance_s < 60) {                      // a short Glance: its seconds end with it, no buzz
@@ -2231,6 +2260,8 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     if ((tp = dict_find(iter, MESSAGE_KEY_COUNT_LABEL))) pset_str(PK_CD_LBL, s_cd_lbl, sizeof(s_cd_lbl), tp->value->cstring);
     if ((tp = dict_find(iter, MESSAGE_KEY_GLANCE_LEN)) && tp->value->int32 >= 15 && tp->value->int32 <= 180) pset_int(PK_GLANCE_S, &s_glance_s, (int)tp->value->int32);
     if ((tp = dict_find(iter, MESSAGE_KEY_STEPS_GOAL)) && pset_int(PK_SGOAL, &s_steps_goal, (int)tp->value->int32)) update_health();
+    if ((tp = dict_find(iter, MESSAGE_KEY_HEALTH_EVERY)) && (tp->value->int32 == 0 || tp->value->int32 == 10 || tp->value->int32 == 60) &&
+        pset_int(PK_HEALTH_EVERY, &s_health_every, (int)tp->value->int32)) update_health();
     if ((tp = dict_find(iter, MESSAGE_KEY_ZROWS)) && tp->type == TUPLE_BYTE_ARRAY && zrows_parse(tp->value->data, tp->length)) {
         persist_store(PK_ZROWS, tp->value->data, tp->length);
         wx_stamp(PK_PL_AT, &s_pl_at);   // the phone leaves old weather out itself
@@ -2252,6 +2283,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         tp->length == SLOTS + 1 && (lv = (const char *)tp->value) && lv[SLOTS] == '\0' && layout_ok(lv) &&
         pset_str(PK_LAYOUT, s_layout, sizeof(s_layout), lv) && s_time_layer)
         apply_layout();
+    health_timer_set();   // after the rows and the layout: the health items on the face now
 #if TT_DEV_STATE == 0    // dev mode keeps injected calendar state; ignore phone updates
     bool cal_changed = false;
     if ((tp = dict_find(iter, MESSAGE_KEY_CUR_START))) cal_changed |= pset_int(PK_CUR_S, &s_cur_s, (int)tp->value->int32);
@@ -2538,6 +2570,7 @@ static void window_load(Window *window) {
 static void window_unload(Window *window) {
     layer_destroy(s_frame_layer);
     if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
+    if (s_health_timer) { app_timer_cancel(s_health_timer); s_health_timer = NULL; }
     layer_destroy(s_time_layer);
     layer_destroy(s_wx_layer);
     layer_destroy(s_small_layer); s_small_layer = NULL;
@@ -2615,6 +2648,7 @@ static void load_persist(void) {
     if (persist_exists(PK_CUR_T)) persist_read_string(PK_CUR_T, s_cur_t, sizeof(s_cur_t));
     if (persist_exists(PK_TEXT)) persist_read_string(PK_TEXT, s_text, sizeof(s_text));
     if (persist_exists(PK_GLANCE_S)) s_glance_s = persist_read_int(PK_GLANCE_S);
+    if (persist_exists(PK_HEALTH_EVERY)) s_health_every = persist_read_int(PK_HEALTH_EVERY);
     if (persist_exists(PK_HR_PERIOD)) s_hr_period = persist_read_int(PK_HR_PERIOD);
     if (persist_exists(PK_MEET_LEAD)) s_meet_lead = persist_read_int(PK_MEET_LEAD);
 #if defined(PBL_HEALTH)
@@ -2658,6 +2692,7 @@ static void init(void) {
 #if defined(PBL_HEALTH)
     health_service_events_subscribe(health_handler, NULL);   // live HR readings
 #endif
+    health_timer_set();
     app_message_register_inbox_received(inbox_received_callback);
     app_message_register_outbox_failed(outbox_failed_callback);
     app_message_open(512, 64);

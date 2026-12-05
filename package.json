@@ -71,7 +71,8 @@
       "CLOCK_ITEM",
       "RAIN_AT",
       "RAIN_ID",
-      "GLANCE_LEN"
+      "GLANCE_LEN",
+      "HEALTH_EVERY"
     ],
     "resources": {
       "media": [

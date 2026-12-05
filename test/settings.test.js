@@ -720,6 +720,19 @@ var gl = copy(next); gl.glance = copy(gl.glance); gl.glance.minutes = 0.25;
 sent = []; var glR = ask({ type: 'set', settings: gl, preset: ask({ type: 'get' }).info.active });
 check('a 15 second Glance reaches the watch', glR.ok && sent.some(function (d) { return d.GLANCE_LEN === 15; }) && reload(gl).glance.minutes === 0.25, JSON.stringify(glR.errors));
 
+// The health items' redraw pace: auto by default, 10 s or a minute when chosen, nothing else.
+check('health updates are auto by default', next.refresh.health === 0 && sent.some(function (d) { return d.HEALTH_EVERY === 0; }), JSON.stringify(next.refresh));
+var hu = copy(gl); hu.refresh = copy(hu.refresh); hu.refresh.health = 10;
+sent = []; var huR = ask({ type: 'set', settings: hu, preset: ask({ type: 'get' }).info.active });
+check('health every 10 s reaches the watch', huR.ok && sent.some(function (d) { return d.HEALTH_EVERY === 10; }) && reload(hu).refresh.health === 10, JSON.stringify(huR.errors));
+var huBad = copy(hu); huBad.refresh.health = 30;
+var hm = copy(hu); hm.refresh.health = 60;
+sent = []; var hmR = ask({ type: 'set', settings: hm, preset: ask({ type: 'get' }).info.active });
+check('health every minute reaches the watch', hmR.ok && sent.some(function (d) { return d.HEALTH_EVERY === 60; }) && reload(hm).refresh.health === 60, JSON.stringify(hmR.errors));
+check('health every 30 s is refused', ask({ type: 'set', settings: huBad }).ok === false);
+var huOld = copy(hu); delete huOld.refresh.health;
+check('a face from before the setting gets auto', reload(huOld).refresh.health === 0, JSON.stringify(reload(huOld).refresh));
+
 // The rain warning: level, amount, what is falling already, one buzz per warning.
 var rw = copy(next); rw.rainBuzz = true; rw.layout = 'HTTLZZKE'; rw.slotRows = [['day', 'badge', 'date']];
 check('rain warning is on at 60 % by default, no buzz', S.OPTION_DEFAULTS.rainWarn === 60 && S.OPTION_DEFAULTS.rainBuzz === false);
