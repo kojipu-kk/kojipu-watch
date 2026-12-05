@@ -180,7 +180,7 @@ pebble install --emulator emery
 | `private.example/` | 自分用のビルドのひな形(無視される `private/` にコピーして使います) |
 | `test/` | スマートフォン側のテスト |
 | `docs/` | 独自のカレンダーサーバーなどのガイドと、README の画像 |
-| `store/` | アプリストア用のスクリーンショット、GIF、バナーと、リリースノート |
+| `store/` | アプリストア用のスクリーンショット、GIF、バナー、説明文と、リリースノート |
 | `.github/workflows/publish.yml` | ストア版をビルドし、Pebble アプリストアと GitHub に公開します(手動で開始) |
 
 ## フォントの編集

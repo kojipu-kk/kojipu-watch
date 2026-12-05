@@ -186,7 +186,7 @@ the `.pbw` where your phone picks it up.
 | `private.example/` | The start of your own build (copied to the ignored `private/`) |
 | `test/` | Tests for the phone side |
 | `docs/` | Guides, such as your own calendar server, and the README's images |
-| `store/` | The appstore screenshots, GIFs and banner, and the release notes |
+| `store/` | The appstore screenshots, GIFs and banner, the description and the release notes |
 | `.github/workflows/publish.yml` | Builds the store app and publishes it to the Pebble appstore and GitHub, started by hand |
 
 ## Editing the font
