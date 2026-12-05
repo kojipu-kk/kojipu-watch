@@ -288,7 +288,10 @@ static char s_text[32] = "";   // the text complication's text
 // title and the badge (the meeting's title has its own carousel). Their width
 // and room are measured when they are drawn (0: not on the face).
 enum { MQ_TEXT, MQ_HERE, MQ_NOTIF, MQ_BADGE, MQ_PLACE, MQ_N = MQ_PLACE + MAX_W };
-static struct { int w, room, off; bool done; } s_mq[MQ_N];
+// w, room, off: this draw; mt, mf, tw, cx: the measured text, kept until it changes (a scroll
+// redraws ~30 times a second, and every measurement is a full text layout pass)
+#define MQ_COLONS 8
+static struct { int w, room, off; bool done; char mt[64]; GFont mf; int tw; int8_t ncx; int16_t cx[MQ_COLONS]; } s_mq[MQ_N];
 static AppTimer *s_mq_timer = NULL;
 static uint64_t s_mq_started = 0;
 
@@ -431,13 +434,18 @@ static int vy(GFont f, int fsz, int lb_h) {
     return (lb_h - digit_h(f)) / 2 - fsz / 8;
 }
 
-// Draw one vertically-centered text segment, return its width.
-static int draw_vc(GContext *ctx, GRect lb, const char *s, GFont f, int fsz,
-                   GColor col, int x, int wd, GTextAlignment a) {
+// Draw one vertically-centered text segment.
+static void draw_vcn(GContext *ctx, GRect lb, const char *s, GFont f, int fsz,
+                     GColor col, int x, int wd, GTextAlignment a) {
     graphics_context_set_text_color(ctx, col);
     // Fill -> hard cut at the edge, no ellipsis (shows as many chars as fit).
     graphics_draw_text(ctx, s, f, GRect(x, vy(f, fsz, lb.size.h), wd, digit_h(f)),
                        GTextOverflowModeFill, a, NULL);
+}
+// The same, returning its width: a second text layout pass, so only where the width is used.
+static int draw_vc(GContext *ctx, GRect lb, const char *s, GFont f, int fsz,
+                   GColor col, int x, int wd, GTextAlignment a) {
+    draw_vcn(ctx, lb, s, f, fsz, col, x, wd, a);
     return text_w(f, s);
 }
 
@@ -558,8 +566,8 @@ static void draw_temp_col(GContext *ctx, GRect lb, int temp, GColor acc, GColor 
     const char *u = (s_opts & OPT_FAHRENHEIT) ? "F" : "C";
     int wnd = text_w(f, nd), wu = text_w(f, u);
     int x = lb.size.w - wnd - wu;
-    draw_vc(ctx, lb, nd, f, SZ_WX, acc, x, wnd + 6, GTextAlignmentLeft);
-    draw_vc(ctx, lb, u, f, SZ_WX, fg, x + wnd, wu + 6, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, nd, f, SZ_WX, acc, x, wnd + 6, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, u, f, SZ_WX, fg, x + wnd, wu + 6, GTextAlignmentLeft);
 }
 static void draw_temp(GContext *ctx, GRect lb, int temp) { draw_temp_col(ctx, lb, temp, s_acc, s_fg); }
 
@@ -730,18 +738,25 @@ static int put(GContext *ctx, GRect lb, const char *t, GColor col, int x);   // 
 // Draw it before its neighbours: the cut is background painted over what reaches past the room
 // (a layer's own left edge is no use: the firmware draws a letter it cuts 32 px too far left).
 static void mq_draw(GContext *ctx, GRect lb, int k, const char *s, GFont f, GColor col, int x, int room) {
-    int w = text_w(f, s);
+    if (s_mq[k].mf != f || strncmp(s_mq[k].mt, s, sizeof(s_mq[k].mt))) {   // new text: measure it, and where its label colons sit
+        strncpy(s_mq[k].mt, s, sizeof(s_mq[k].mt) - 1); s_mq[k].mt[sizeof(s_mq[k].mt) - 1] = 0;
+        s_mq[k].mf = f; s_mq[k].tw = text_w(f, s); s_mq[k].ncx = 0;
+        for (const char *c = k == MQ_HERE ? strchr(s, ':') : NULL; c && s_mq[k].ncx < MQ_COLONS; c = strchr(c + 1, ':')) {
+            char pre[64];
+            snprintf(pre, sizeof(pre), "%.*s", (int)(c - s), s);
+            s_mq[k].cx[s_mq[k].ncx++] = (int16_t)text_w(f, pre);
+        }
+    }
+    int w = s_mq[k].tw;
     s_mq[k].w = w; s_mq[k].room = room;
     if (w <= room) s_mq[k].off = 0;
     int off = s_mq[k].off;
-    draw_vc(ctx, lb, s, f, SZ_WX, col, x - off, w + 6, GTextAlignmentLeft);
-    if (off) draw_vc(ctx, lb, s, f, SZ_WX, col, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
-    for (const char *c = k == MQ_HERE ? strchr(s, ':') : NULL; c; c = strchr(c + 1, ':')) {   // the day's labels: accent colons, over the text's own
-        char pre[64];
-        snprintf(pre, sizeof(pre), "%.*s", (int)(c - s), s);
-        int cx = x - off + text_w(f, pre);
-        draw_vc(ctx, lb, ":", f, SZ_WX, s_acc, cx, 12, GTextAlignmentLeft);
-        if (off) draw_vc(ctx, lb, ":", f, SZ_WX, s_acc, cx + w + CT_GAP, 12, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, s, f, SZ_WX, col, x - off, w + 6, GTextAlignmentLeft);
+    if (off) draw_vcn(ctx, lb, s, f, SZ_WX, col, x - off + w + CT_GAP, w + 6, GTextAlignmentLeft);
+    for (int i = 0; i < s_mq[k].ncx; i++) {   // the day's labels: accent colons, over the text's own
+        int cx = x - off + s_mq[k].cx[i];
+        draw_vcn(ctx, lb, ":", f, SZ_WX, s_acc, cx, 12, GTextAlignmentLeft);
+        if (off) draw_vcn(ctx, lb, ":", f, SZ_WX, s_acc, cx + w + CT_GAP, 12, GTextAlignmentLeft);
     }
     if (w <= room) return;
     int y = lb.size.h / 2 - 10;   // the text's height only: the row's line stays
@@ -792,7 +807,7 @@ static void wx_update_proc(Layer *layer, GContext *ctx) {
     const char *ic = wx_here_icon(OPT_HAPPY_HERE);   // icons differ in width (the face is wider)
     int iw = ic ? text_w(s_font_text24, ic) : 0;
     wx_line(ctx, lb, MQ_HERE, ic ? iw + 4 : 0, s_wx_day_text ? wx_day_text() : s_cond_buf, s_temp_val);
-    if (ic) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, 0, iw + 4, GTextAlignmentLeft);
+    if (ic) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_acc, 0, iw + 4, GTextAlignmentLeft);
 }
 
 // Place weather: code, icon, condition, temperature (no time).
@@ -805,9 +820,9 @@ static void wrow_draw(Layer *layer, GContext *ctx, int k) {
     s_mq[MQ_PLACE + k].w = 0;
     if (r->temp > NO_TEMP) {
         wx_line(ctx, lb, MQ_PLACE + k, ic ? x + iw + 4 : x, r->cond, r->temp);
-        if (ic) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x, iw + 4, GTextAlignmentLeft);
+        if (ic) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x, iw + 4, GTextAlignmentLeft);
     } else put(ctx, lb, "--", s_fg, x);   // not known yet, or too old
-    draw_vc(ctx, lb, r->code, s_font_text24, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, r->code, s_font_text24, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
 }
 static void w0_proc(Layer *l, GContext *c) { wrow_draw(l, c, 0); }
 static void w1_proc(Layer *l, GContext *c) { wrow_draw(l, c, 1); }
@@ -836,7 +851,7 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
     if (!r) return;
     GRect lb = layer_get_bounds(layer);
     GFont f = s_font_text24;
-    draw_vc(ctx, lb, r->code, f, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, r->code, f, SZ_24, s_acc, 0, 46, GTextAlignmentLeft);
     char val[8] = "--:--";
     int hour24 = -1;
     if (r->off != OFF_UNKNOWN) {
@@ -861,20 +876,20 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
         int d = (int)(rday - mday);
         if (d) {
             char ds[6]; snprintf(ds, sizeof(ds), d > 0 ? "+%d" : "%d", d);
-            draw_vc(ctx, lb, ds, f, SZ_24, s_acc, ix + 4, 40, GTextAlignmentLeft);
+            draw_vcn(ctx, lb, ds, f, SZ_24, s_acc, ix + 4, 40, GTextAlignmentLeft);
         }
         return;
     }
     // 12 h with the AM/PM option: AM/PM takes the place of the icon and the temperature.
     if (is_12h() && (s_opts & OPT_CITY_AMPM)) {
-        if (hour24 >= 0) draw_vc(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
+        if (hour24 >= 0) draw_vcn(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
         return;
     }
     // A long temperature (100°F, -10°F) would reach the icon: the temperature wins.
     const char *ic = wx_icon(r->icon, hour24);
     int iw = ic ? text_w(f, ic) : 0;
     if (ic && ix + iw + 2 <= lb.size.w - temp_w(r->temp))
-        draw_vc(ctx, lb, ic, f, SZ_24, s_fg, ix, iw + 4, GTextAlignmentLeft);
+        draw_vcn(ctx, lb, ic, f, SZ_24, s_fg, ix, iw + 4, GTextAlignmentLeft);
     draw_temp(ctx, lb, r->temp);
 }
 static void z0_proc(Layer *l, GContext *c) { zrow_draw(l, c, 0); }
@@ -917,7 +932,7 @@ static void small_update_proc(Layer *layer, GContext *ctx) {
         s_glance = glance;
     }
     draw_mono(ctx, tb, f, 0, ty, th, dw, cw, gap, s_fg, colon_col());
-    if (tag) draw_vc(ctx, lb, tag, tf, dicon ? SZ_24 : SZ_WX, s_acc, mono_w(tb, dw, cw, gap) + 4, 44, GTextAlignmentLeft);
+    if (tag) draw_vcn(ctx, lb, tag, tf, dicon ? SZ_24 : SZ_WX, s_acc, mono_w(tb, dw, cw, gap) + 4, 44, GTextAlignmentLeft);
 }
 
 // "HH:MM" for an hour 0-23 and minute; in 12 h the hour is 1-12. A one-digit hour keeps its
@@ -952,8 +967,8 @@ static void draw_caltitle(GContext *ctx, GRect lb, const char *title, GColor col
     }
     s_ct_areaw = areaw; s_ct_textw = text_w(s_font_wx, s_ct_text);
     int w = lb.size.w;
-    draw_vc(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px, s_ct_textw + 6, GTextAlignmentLeft);
-    if (s_scrolling) draw_vc(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px + s_ct_textw + CT_GAP, s_ct_textw + 6, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px, s_ct_textw + 6, GTextAlignmentLeft);
+    if (s_scrolling) draw_vcn(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px + s_ct_textw + CT_GAP, s_ct_textw + 6, GTextAlignmentLeft);
     if (s_ct_textw <= areaw) return;
     int y = lb.size.h / 2 - 8, h = 16;   // the text's height only: the row's lines and round corners stay
     graphics_context_set_fill_color(ctx, gcolor_equal(bg, GColorClear) ? s_bg : bg);
@@ -1365,7 +1380,7 @@ static int hr_label_value(GContext *ctx, GRect lb, const char *val, int x) {
         bool small = s_hr_live && (time(NULL) & 1);
         int iw = small ? text_w(s_font_text24, ICON_HEART) : big;
         GRect li = lb; if (small) li.size.h += 2;   // the small heart sits 1 px lower, like the steps icon
-        draw_vc(ctx, li, small ? ICON_HEART : ICON_HEART_BIG, s_font_text24, SZ_24, s_acc, x + (big - iw) / 2, iw + 4, GTextAlignmentLeft);
+        draw_vcn(ctx, li, small ? ICON_HEART : ICON_HEART_BIG, s_font_text24, SZ_24, s_acc, x + (big - iw) / 2, iw + 4, GTextAlignmentLeft);
     }
     int w = big + 4;
     return w + put(ctx, lb, val, s_fg, x + w);
@@ -1389,7 +1404,7 @@ static int badge_draw(GContext *ctx, GRect lb, int x, int w) {
     if (hw) {
         GRect lbi = lb;
         lbi.size.h += 2;           // vy() centres on the height: 2 px taller = 1 px lower
-        draw_vc(ctx, lbi, s_badge_icon, s_font_text24, SZ_24, s_acc, x, hw + 4, GTextAlignmentLeft);
+        draw_vcn(ctx, lbi, s_badge_icon, s_font_text24, SZ_24, s_acc, x, hw + 4, GTextAlignmentLeft);
     }
     return w;
 }
@@ -1452,7 +1467,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         if (id == IT_WX_ICON) return w;
         if (w) w += 4;
         int cw = text_w(s_font_wx, s_cond_buf);
-        if (ctx) draw_vc(ctx, lb, s_cond_buf, s_font_wx, SZ_WX, s_fg, x + w, cw + 6, GTextAlignmentLeft);
+        if (ctx) draw_vcn(ctx, lb, s_cond_buf, s_font_wx, SZ_WX, s_fg, x + w, cw + 6, GTextAlignmentLeft);
         return w + cw;
     }
     case IT_SUN: {   // the next sunrise (SR) or sunset (SS), in the watch's time
@@ -1503,7 +1518,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         // compact: the code in the badge font, the time at 19 px
         int w = text_w(s_font_badge, s_sz_code[k]) + 3;
         if (ctx) {
-            draw_vc(ctx, lb, s_sz_code[k], s_font_badge, SZ_WX, s_acc, x, w + 6, GTextAlignmentLeft);
+            draw_vcn(ctx, lb, s_sz_code[k], s_font_badge, SZ_WX, s_acc, x, w + 6, GTextAlignmentLeft);
             // hours, colon (its own colour), minutes
             char *c = strchr(b, ':'), hh[4] = "";
             if (c && c - b < 3) {
@@ -1511,8 +1526,8 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
                 int xx = x + w;
                 xx += draw_vc(ctx, lb, hh, s_font_wx, SZ_WX, s_fg, xx, text_w(s_font_wx, hh) + 6, GTextAlignmentLeft);
                 xx += draw_vc(ctx, lb, ":", s_font_wx, SZ_WX, colon_col(), xx, text_w(s_font_wx, ":") + 6, GTextAlignmentLeft);
-                draw_vc(ctx, lb, c + 1, s_font_wx, SZ_WX, s_fg, xx, text_w(s_font_wx, c + 1) + 6, GTextAlignmentLeft);
-            } else draw_vc(ctx, lb, b, s_font_wx, SZ_WX, s_fg, x + w, text_w(s_font_wx, b) + 6, GTextAlignmentLeft);
+                draw_vcn(ctx, lb, c + 1, s_font_wx, SZ_WX, s_fg, xx, text_w(s_font_wx, c + 1) + 6, GTextAlignmentLeft);
+            } else draw_vcn(ctx, lb, b, s_font_wx, SZ_WX, s_fg, x + w, text_w(s_font_wx, b) + 6, GTextAlignmentLeft);
         }
         return w + text_w(s_font_wx, b);
     }
@@ -1522,11 +1537,11 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         if (k >= s_nw) return 0;
         const WRow *r = &s_w[k];
         int w = text_w(s_font_badge, r->code) + 3;   // the code in the badge font, like a compact time
-        if (ctx) draw_vc(ctx, lb, r->code, s_font_badge, SZ_WX, s_acc, x, w + 6, GTextAlignmentLeft);
+        if (ctx) draw_vcn(ctx, lb, r->code, s_font_badge, SZ_WX, s_acc, x, w + 6, GTextAlignmentLeft);
         const char *ic = wx_icon(r->icon, -1);
         if (ic) {
             int iw = text_w(s_font_text24, ic);
-            if (ctx) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x + w, iw + 4, GTextAlignmentLeft);
+            if (ctx) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x + w, iw + 4, GTextAlignmentLeft);
             w += iw + 3;
         }
         if (r->temp <= NO_TEMP) return w + (ctx ? put(ctx, lb, "--", s_fg, x + w) : put(NULL, lb, "--", s_fg, 0));
@@ -1564,7 +1579,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         if (s_temp_val <= NO_TEMP) return s_cond_buf[0] ? put(ctx, lb, "--", s_fg, x) : 0;   // too old, or none yet
         const char *ic = wx_here_icon(OPT_HAPPY_ITEMS);
         int w = 0;
-        if (ic) { int iw = text_w(s_font_text24, ic); if (ctx) draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, x, iw + 4, GTextAlignmentLeft); w = iw + 3; }
+        if (ic) { int iw = text_w(s_font_text24, ic); if (ctx) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_acc, x, iw + 4, GTextAlignmentLeft); w = iw + 3; }
         int tw = temp_w(s_temp_val);
         if (ctx) { GRect tr = GRect(0, 0, x + w + tw, lb.size.h); draw_temp(ctx, tr, s_temp_val); }
         return w + tw;
@@ -1660,7 +1675,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
             if (lvl < 0) lvl = 0;
             if (lvl > 6) lvl = 6;
             const char *bicon = s_battery_level >= 95 ? ICON_BATTERY_FULL : BATT[lvl];
-            if (ctx) draw_vc(ctx, lb, bicon, s_font_text24, SZ_24, low ? s_acc : s_fg, x + w, ICON_BIG_W + 4, GTextAlignmentLeft);
+            if (ctx) draw_vcn(ctx, lb, bicon, s_font_text24, SZ_24, low ? s_acc : s_fg, x + w, ICON_BIG_W + 4, GTextAlignmentLeft);
             w += ICON_BIG_W;
         }
         return w;
@@ -1674,7 +1689,7 @@ static int item_draw(GContext *ctx, GRect lb, int id, int x) {
         int ig = 4, w = 0;
         for (int i = 0; i < n; i++) {   // icons differ in width (the round DND one is wider)
             int iw = text_w(s_font_text24, icons[i]);
-            if (ctx) draw_vc(ctx, lb, icons[i], s_font_text24, SZ_24, s_acc, x + w, iw + 4, GTextAlignmentLeft);
+            if (ctx) draw_vcn(ctx, lb, icons[i], s_font_text24, SZ_24, s_acc, x + w, iw + 4, GTextAlignmentLeft);
             w += iw + ig;
         }
         return n ? w - ig : 0;
@@ -1726,8 +1741,8 @@ static void notif_update_proc(Layer *layer, GContext *ctx) {
     s_mq[MQ_NOTIF].w = 0;
     if (s_notif_n > 0 && s_notif_t[0] && xt < lb.size.w)   // the title takes the rest of the row
         mq_draw(ctx, lb, MQ_NOTIF, s_notif_t, s_font_wx, cnt ? s_fg : s_acc, xt, lb.size.w - xt);
-    if (app) draw_vc(ctx, lb, s_notif_app, s_font_wx, SZ_WX, cnt ? s_acc : s_fg, xa, text_w(s_font_wx, s_notif_app) + 6, GTextAlignmentLeft);
-    draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, 0, ICON_SMALL_W + 4, GTextAlignmentLeft);
+    if (app) draw_vcn(ctx, lb, s_notif_app, s_font_wx, SZ_WX, cnt ? s_acc : s_fg, xa, text_w(s_font_wx, s_notif_app) + 6, GTextAlignmentLeft);
+    draw_vcn(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, 0, ICON_SMALL_W + 4, GTextAlignmentLeft);
     if (cnt || s_notif_n < 0) put(ctx, lb, n, s_fg, xn);
 }
 // The text row: the 24 px font when it fits, else the 19 px one (scrolled by a Glance when longer still).
