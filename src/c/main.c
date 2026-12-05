@@ -212,6 +212,15 @@ static void rows_dirty(void) {
     for (int i = 0; i < MAX_ROWS; i++) if (s_row_layer[i]) layer_mark_dirty(s_row_layer[i]);
     if (s_small_layer && s_clock_item) layer_mark_dirty(s_small_layer);
 }
+// Only the visible rows (and the item beside the small clock) holding an item `has` picks.
+static void rows_dirty_if(bool (*has)(int id)) {
+    for (int k = 0; k < MAX_ROWS; k++) {
+        if (!s_row_layer[k] || layer_get_hidden(s_row_layer[k])) continue;
+        for (int j = 0; j < 3; j++) if (s_rows[k][j] && has(s_rows[k][j])) { layer_mark_dirty(s_row_layer[k]); break; }
+    }
+    if (s_small_layer && s_clock_item && has(s_clock_item)) layer_mark_dirty(s_small_layer);
+}
+static bool is_hr_item(int id) { return id == IT_HR; }
 static int s_line[SLOTS + 1];            // y of each slot's top line; s_line[SLOTS] = bottom edge
 static int line_y(int i) { return s_line[i]; }
 static void compute_lines(void) {
@@ -348,7 +357,6 @@ static uint8_t s_main_mode = MAIN_LOCAL;
 static int32_t s_main_off = 0;
 static WRow s_w[MAX_W];
 static int s_nw = 0;
-static uint8_t s_wx_icon = 0;              // the weather row's icon (0: none yet)
 static int s_wx_icon_i = 0;                // (as stored)
 static uint32_t s_tzh = 0;                 // hash of the watch's own time zone name (0: not set)
 static char s_tzname[TIMEZONE_NAME_LENGTH];
@@ -770,7 +778,6 @@ static const char *wx_day_text(void) {
 }
 static void wx_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
-    s_wx_icon = (uint8_t)s_wx_icon_i;
     s_mq[MQ_HERE].w = 0;
     if (s_cond_buf[0] == 0) return;   // nothing until the first weather
     if (s_temp_val <= NO_TEMP) { put(ctx, lb, "--", s_fg, 0); return; }   // too old
@@ -1150,7 +1157,7 @@ static void pulse_tick(void *data) {
 #if TT_DEV_STATE == 8
     update_hr();
 #endif
-    rows_dirty();
+    rows_dirty_if(is_hr_item);
     s_pulse_timer = app_timer_register(1000 - (int)(time_ms(NULL, NULL) % 1000), pulse_tick, NULL);
 }
 static void hr_live_set(bool on) {
@@ -1167,6 +1174,7 @@ static void hr_live_set(bool on) {
     if (s_pulse_timer) { app_timer_cancel(s_pulse_timer); s_pulse_timer = NULL; }
     if (on && !(s_opts & OPT_HR_LABEL)) pulse_tick(NULL);
     update_hr();                  // show the freshest value we already have
+    rows_dirty_if(is_hr_item);    // and the live mark, on or off
 }
 static void hr_live_revert(void *data) { s_hr_live_timer = NULL; hr_live_set(false); }
 
@@ -1812,10 +1820,18 @@ static int iso_week(const struct tm *t) {
 }
 
 // A blinking colon shows for the first half of each second.
+static bool is_colon_item(int id) {   // slot items with a blinking colon: sunrise/sunset and compact times
+    return id == IT_SUN || id == IT_ZONE1 || id == IT_ZONE2 || (id >= IT_ZONE3 && id <= IT_ZONE6);
+}
+static void colon_dirty(void) {   // the time rows and the items with a colon (the large and small clocks: the caller)
+    for (int i = 0; i < MAX_Z; i++) if (s_z_layer[i] && !layer_get_hidden(s_z_layer[i])) layer_mark_dirty(s_z_layer[i]);
+    rows_dirty_if(is_colon_item);
+}
 static void colon_half(void *data) {
     s_colon_timer = NULL; s_colon_off = true;
     if (s_time_layer) layer_mark_dirty(s_time_layer);
-    zw_dirty(); rows_dirty();
+    if (s_small_layer) layer_mark_dirty(s_small_layer);
+    colon_dirty();
 }
 static void colon_sync(void) {
     if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
@@ -1860,7 +1876,7 @@ static void update_time(bool full) {
     colon_sync();
     if (s_time_layer) layer_mark_dirty(s_time_layer);
     if (s_small_layer) layer_mark_dirty(s_small_layer);
-    if (!full && (s_opts & OPT_COLON_BLINK) && secs_shown()) { zw_dirty(); rows_dirty(); }   // every colon blinks
+    if (!full && (s_opts & OPT_COLON_BLINK) && secs_shown()) colon_dirty();   // every colon blinks
     if (!full) return;
     wx_expire();
     tz_check();
@@ -1979,7 +1995,9 @@ static void hello_phone(void *data) {
     if (tries < 3) app_timer_register(3000, hello_phone, (void *)(intptr_t)(tries + 1));
 }
 
+static int s_hr_drawn = -2;   // the bpm the face last drew (-2: none yet)
 static void update_hr(void) {
+    if (!item_shown(IT_HR)) return;   // nothing to show it in
 #if defined(PBL_HEALTH)
     // While live, prefer the RAW metric: the filtered one is documented as "at most
     // 15 minutes old", which is useless for a number meant to move as you watch it.
@@ -1991,7 +2009,7 @@ static void update_hr(void) {
 #if TT_DEV_STATE == 8
     s_hr_bpm = 68 + (int)(time(NULL) / 2 % 4);   // the store GIF: the emulator has no reading in time
 #endif
-    rows_dirty();
+    if (s_hr_bpm != s_hr_drawn) { s_hr_drawn = s_hr_bpm; rows_dirty_if(is_hr_item); }
 }
 
 // Every new reading repaints the row — that is what makes the number live.
@@ -2140,7 +2158,8 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     bool secs = (s_applied_tick == 1);              // showing seconds this tick?
     update_time(!secs || tick_time->tm_sec == 0);   // per-second: only the time redraws
     if (s_show_hr && (!secs || tick_time->tm_sec == 0)) update_hr();   // HR ~once/min
-    if (!secs || tick_time->tm_sec == 0) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
+    if ((!secs || tick_time->tm_sec == 0) && s_health_every != 10) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
+    bool was_active = s_secs_active, was_stopping = s_secs_stopping;
 
     if (secs && s_secs_active) {                    // count down to the last :00
         if (s_glance_s < 60) {                      // a short Glance: its seconds end with it, no buzz
@@ -2154,7 +2173,9 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
                 s_secs_stopping = true;             // show this :00, blank on the next tick
         }
     }
-    reconfigure_soon();                             // DND on/off + seconds tick switch
+    // DND on/off and the seconds tick switch: checked each minute and when the seconds stop
+    if (!secs || tick_time->tm_sec == 0 || s_secs_active != was_active || s_secs_stopping != was_stopping ||
+        compute_pzone() != s_pzone) reconfigure_soon();
 }
 
 // pkjs re-sends the same offsets/temps/calendar on EVERY sync. Rewriting an unchanged
@@ -2234,6 +2255,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         s_mq[MQ_BADGE].w = 0;   // measured again where it shows now
         rows_dirty();
         update_health();
+        update_hr();            // a heart rate just added shows a fresh reading
     }
     if ((tp = dict_find(iter, MESSAGE_KEY_CLOCK_ITEM)) && tp->value->int32 >= 0 && tp->value->int32 <= IT_MAX &&
         pset_int(PK_CLOCK_IT, &s_clock_item, (int)tp->value->int32)) {
@@ -2241,6 +2263,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if (!item_shown(IT_HR) && s_hr_live) hr_live_set(false);
         if (s_small_layer) layer_mark_dirty(s_small_layer);
         update_health();
+        update_hr();
     }
     if ((tp = dict_find(iter, MESSAGE_KEY_COLORS)) && tp->type == TUPLE_BYTE_ARRAY) {
         Theme t;
@@ -2296,6 +2319,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         pset_str(PK_LAYOUT, s_layout, sizeof(s_layout), lv) && s_time_layer)
         apply_layout();
     health_timer_set();   // after the rows and the layout: the health items on the face now
+    reconfigure_soon();   // the seconds and sensors follow the layout (a Glance's seconds end with the large clock)
 #if TT_DEV_STATE == 0    // dev mode keeps injected calendar state; ignore phone updates
     bool cal_changed = false;
     if ((tp = dict_find(iter, MESSAGE_KEY_CUR_START))) cal_changed |= pset_int(PK_CUR_S, &s_cur_s, (int)tp->value->int32);
@@ -2315,7 +2339,8 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if ((tp = dict_find(iter, MESSAGE_KEY_NOTIF_TITLE)) && tp->type == TUPLE_CSTRING && strncmp(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1)) { strncpy(s_notif_t, tp->value->cstring, sizeof(s_notif_t) - 1); nchg = true; }
 #endif
         if (nchg) { s_mq[MQ_NOTIF].off = 0; if (s_notif_layer) layer_mark_dirty(s_notif_layer); rows_dirty(); }   // a new title starts at rest
-        if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
+        if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && tp->value->int32 >= 0 && tp->value->int32 <= 600 &&   // 0 (the watch's own) to 10 min
+            pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
 #if defined(PBL_HEALTH)
             if (!s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
 #endif
@@ -2583,6 +2608,7 @@ static void window_unload(Window *window) {
     layer_destroy(s_frame_layer);
     if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
     if (s_health_timer) { app_timer_cancel(s_health_timer); s_health_timer = NULL; }
+    if (s_pulse_timer) { app_timer_cancel(s_pulse_timer); s_pulse_timer = NULL; }
     layer_destroy(s_time_layer);
     layer_destroy(s_wx_layer);
     layer_destroy(s_small_layer); s_small_layer = NULL;
