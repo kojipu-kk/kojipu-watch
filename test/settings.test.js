@@ -807,6 +807,31 @@ check('a city time is no clock item', ask({ type: 'set', settings: badCk }).ok =
   Pebble.sendAppMessage = was; tt.forgetDelivered();
 })();
 
+// Failed notification sends back off (1, 2, 4 ... 30 minutes) instead of going every minute.
+(function () {
+  var was = Pebble.sendAppMessage, n = 0, realNow = Date.now, now = realNow();
+  Date.now = function () { return now; };
+  Pebble.sendAppMessage = function (d, good, bad) { n++; bad({}); };
+  tt.forgetDelivered(); tt.notifTest.reset();
+  tt.notifTest.send({ NOTIF_COUNT: 1, NOTIF_APP: 'A', NOTIF_TITLE: 'T' });   // fails: 1
+  tt.notifTest.sync();                       // too soon
+  now += 60000; tt.notifTest.sync();         // 1 min: retried, fails: 2
+  now += 60000; tt.notifTest.sync();         // 1 min of 2: waits
+  now += 60000; tt.notifTest.sync();         // 2 min: retried, fails: 3
+  check('failed notification sends back off', n === 3, String(n));
+  Pebble.sendAppMessage = function (d, good) { n++; good(); };
+  now += 4 * 60000; tt.notifTest.sync();     // 4 min: retried, delivered
+  now += 60000; tt.notifTest.sync();         // delivered: nothing more
+  check('a delivered notification stops the retries', n === 4, String(n));
+  Pebble.sendAppMessage = function (d, good, bad) { n++; bad({}); };
+  tt.notifTest.send({ NOTIF_COUNT: 2, NOTIF_APP: 'B', NOTIF_TITLE: 'U' });   // fails: 1  (n 5)
+  now += 60000; tt.notifTest.sync();                                          // fails: 2  (n 6)
+  tt.notifTest.send({ NOTIF_COUNT: 3, NOTIF_APP: 'C', NOTIF_TITLE: 'V' });   // new: fails 1, not 3  (n 7)
+  now += 60000; tt.notifTest.sync();                                          // after a minute  (n 8)
+  check('a new notification retries after a minute, whatever came before', n === 8, String(n));
+  Pebble.sendAppMessage = was; Date.now = realNow; tt.forgetDelivered(); tt.notifTest.reset();
+})();
+
 // Unknown and malformed messages answer with an error instead of throwing.
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);
