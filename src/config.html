@@ -410,7 +410,7 @@
       </div>
       <div id="grp-countdown"><div class="sub" data-t="countdown"></div>
       <label class="row"><span data-t="cdLabel">Label</span><input class="code" id="cdLabel" maxlength="3" placeholder="—"></label>
-      <label class="row"><span data-t="cdDate">Date</span><input type="date" id="cdDate" min="2000-01-01" max="2037-12-31"></label>
+      <label class="row"><span data-t="cdDate">Date</span><input type="date" id="cdDate" min="1970-01-01" max="2037-12-31"></label>
       <label class="row"><span data-t="cdTime">Time</span><input type="time" id="cdTime"></label>
       <p class="hint" data-t="cdHint"></p>
       </div>
@@ -483,7 +483,7 @@
       layoutNoMain: 'The face has no Main Clock. Tap a row and set Shows to "Main Clock, large" or "Main Clock, small". Saving waits until then.',
       layoutTwice: function (x) { return '"' + x + '" can be on the face only once.'; },
       layoutSplit: 'The large Main Clock needs two rows next to each other.',
-      layoutTooMany: 'Too many rows of one kind: up to 7 time rows, 4 place weather rows and 3 slot rows.', 
+      layoutTooMany: 'Too many rows of one kind: up to 7 time rows, 4 place weather rows and 7 slot rows.', 
       items: { TT: 'Main Clock, large', M: 'Main Clock, small', L: 'Weather here', Z: 'City time',
                W: 'City weather', K: 'Next meeting', N: 'Notifications', X: 'Text', H: 'Slot row', E: 'Empty' },
       rowTitle: 'Row', complication: 'Shows', itemSettings: 'Settings', faceWide: 'Whole face',
@@ -642,7 +642,7 @@
       layoutNoMain: 'メイン時計がありません。行をタップして「表示」を「メイン時計（大）」か「メイン時計（小）」にしてください。それまで保存できません。',
       layoutTwice: function (x) { return '「' + x + '」は 1 つだけ置けます。'; },
       layoutSplit: '大きなメイン時計には隣り合う 2 行が必要です。',
-      layoutTooMany: '同じ種類の行が多すぎます（時刻の行 7、場所の天気 4、スロット行 3 まで）。', 
+      layoutTooMany: '同じ種類の行が多すぎます（時刻の行 7、場所の天気 4、スロット行 7 まで）。', 
       items: { TT: 'メイン時計（大）', M: 'メイン時計（小）', L: '現在地の天気', Z: '都市の時刻',
                W: '都市の天気', K: '次の予定', N: '通知', X: 'テキスト', H: 'スロット行', E: '空き' },
       rowTitle: '行', complication: '表示', itemSettings: '設定', faceWide: 'フェイス全体',
@@ -955,31 +955,29 @@
   }
   // An item's width on the watch with the preview's sample values (the face's font).
   var widths = {};
-  function itemW(x, pair) {
-    var k = x + (pair ? '|pair' : '');
+  function itemW(x) {
+    var k = x;
     if (widths[k] === undefined) {
       var m = $('measure');
-      m.innerHTML = itemHTML(x, pair);
+      m.innerHTML = itemHTML(x);
       widths[k] = Math.ceil(m.getBoundingClientRect().width);
     }
     return widths[k];
   }
-  // Both time zones in one row: the watch draws them smaller so the pair fits.
   // Compact forms of full-width complications: a time row (zone1-6), place weather (place1-4).
   function compactRef(x) { var m = /^(zone|place)(\d)$/.exec(x || ''); return m ? { list: m[1] === 'zone' ? 'zoneItems' : 'placeItems', k: +m[2] - 1 } : null; }
-  function zonePair() { return false; }   // compact forms are always the small style now (kept for the width cache key)
   // The badge takes whatever room is left (its text clips and scrolls), so for fitting it
   // counts as its icon and a little text.
   var BADGE_MIN = 24;
   function fits(row) {
-    var pair = zonePair(row), w = row.reduce(function (a, x) { return a + (x === 'badge' ? Math.min(itemW(x), BADGE_MIN) : itemW(x, pair)); }, 0) + GAP * (row.length - 1);
+    var w = row.reduce(function (a, x) { return a + (x === 'badge' ? Math.min(itemW(x), BADGE_MIN) : itemW(x)); }, 0) + GAP * (row.length - 1);
     return w <= ROW_W;
   }
   // The battery as a number may not fit where its icon does: picking it there switches
   // its style to the icon (the style is only offered once the battery is in a row).
   function fitsAsBatteryIcon(row) {
     if (row.indexOf('battery') < 0 || s.battery !== 'number') return false;
-    function forget() { delete widths.battery; delete widths['battery|pair']; }
+    function forget() { delete widths.battery; }
     var keep = s.battery; s.battery = 'icon'; forget();
     var ok = fits(row);
     s.battery = keep; forget();
@@ -1294,10 +1292,9 @@
   var modalRebuild = null;   // an open complication sheet over the row sheet: redrawn after an edit too
   var WIDE_SET = ['TT', 'M', 'L', 'Z', 'W', 'K', 'N', 'X'];   // complications with their own settings
   function afterEdit() { renderSlots(); if (sheetRebuild) sheetRebuild(); if (modalRebuild) modalRebuild(); markDirty(); glanceState(); }
-  var heldGroup = null;   // the option group an open item sheet shows (a row sheet rebuild leaves it there)
   var heldGroups = [];   // the groups an open complication sheet shows
   function park() {
-    ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-refresh-health', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (id !== heldGroup && heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
+    ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-refresh-health', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
     $('slots').parentNode.insertBefore($('rowsNote'), $('slots').nextSibling);   // the "row too full" note, back under the list
   }
   // A settings sheet's foot: Back (grey) leaves without its changes, Save keeps them (in the
@@ -1444,7 +1441,7 @@
     var row = el('label', 'row'), cb = el('input', 'toggle'); cb.type = 'checkbox';
     row.appendChild(el('span', '', t('happyClear'))); row.appendChild(cb);
     cb.checked = !!obj.happyClear;
-    cb.onchange = function () { obj.happyClear = this.checked; markDirty(); renderPreview(); };
+    cb.onchange = function () { obj.happyClear = this.checked; markDirty(); };   // (markDirty redraws the preview)
     var box = el('div'); box.appendChild(row);
     return box;
   }
@@ -1678,7 +1675,7 @@
             // the place right here: edited in the draft (Back on this sheet undoes it)
             var hBox = null;
             wideForm = placeForm(body, u.row, u.s === 'Z' ? { row: true } : { needCity: true, noZone: true },
-              function () { markDirty(); renderPreview(); renderSlots(); if (hBox) hBox.hidden = u.s === 'Z' && u.row.icon !== 'weather'; });
+              function () { markDirty(); renderSlots(); if (hBox) hBox.hidden = u.s === 'Z' && u.row.icon !== 'weather'; });
             if (u.s === 'Z') body.appendChild($('grp-cityrows'));
             hBox = happyToggle(u.row); body.appendChild(hBox);   // a time row: only with the weather icon (shown and hidden in place)
             hBox.hidden = u.s === 'Z' && u.row.icon !== 'weather';
@@ -1695,7 +1692,7 @@
             var nrow = el('label', 'row'), ncb = el('input', 'toggle'); ncb.type = 'checkbox';
             nrow.appendChild(el('span', '', t('notifCount'))); nrow.appendChild(ncb);
             ncb.checked = s.notifCount !== false;
-            ncb.onchange = function () { s.notifCount = this.checked; markDirty(); renderPreview(); };
+            ncb.onchange = function () { s.notifCount = this.checked; markDirty(); };
             body.appendChild(nrow);
             body.appendChild(infoBox('notifications', 'notifications'));
             break;
@@ -1772,7 +1769,7 @@
     return '<span style="top:' + topFor(19, h) + 'px;right:8px">' + span('f19 acc', n + '°') + span('f19', p.f ? 'F' : 'C') + '</span>';
   }
   // A slot row: left and right at the edges, the middle centred in the space between, like row_draw().
-  function itemHTML(x, pair) {
+  function itemHTML(x) {
     function lv(label, val, icon) {   // accent label, 4 px, value (an icon label sits 1 px lower)
       return span('f24 acc', label, icon ? 'position:relative;top:1px' : '') + span('f24', val, 'margin-left:4px');
     }
@@ -1849,13 +1846,13 @@
   // Items too wide for the row are left out like the watch does (row_draw): the right one
   // when it meets the left one, the middle one when it does not fit between them.
   function slotRowHTML(r, h) {
-    var row = lmr((s.slotRows || [])[r] || []), pair = zonePair(row), top = 'position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap';
+    var row = lmr((s.slotRows || [])[r] || []), top = 'position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap';
     // A badge at a side gives way (its text clips) so the others keep their full width, as on the watch.
     function side(i) { return row[i] === 'badge' ? ';flex:0 1 auto;min-width:0;clip-path:inset(-20px 0)' + (i ? ';margin-left:4px' : ';margin-right:4px') : ';flex:none'; }
     return '<span class="slotrow" data-row="' + r + '" style="top:0;left:8px;right:8px;height:' + h + 'px;display:flex;align-items:flex-start">' +
-      '<span data-pos="0" style="' + top + side(0) + '">' + itemHTML(row[0], pair) + '</span>' +
-      '<span style="display:flex;justify-content:center;' + (row[1] === 'badge' ? 'flex:1;min-width:0;padding:0 5px' : row[0] === 'badge' || row[2] === 'badge' ? 'flex:1 0 auto' : 'flex:1;min-width:0') + '"><span data-pos="1" style="' + top + (row[1] === 'badge' ? ';max-width:100%;clip-path:inset(-20px 0);margin-left:1px' : '') + '">' + itemHTML(row[1], pair) + '</span></span>' +
-      '<span data-pos="2" style="' + top + side(2) + '">' + itemHTML(row[2], pair) + '</span></span>';
+      '<span data-pos="0" style="' + top + side(0) + '">' + itemHTML(row[0]) + '</span>' +
+      '<span style="display:flex;justify-content:center;' + (row[1] === 'badge' ? 'flex:1;min-width:0;padding:0 5px' : row[0] === 'badge' || row[2] === 'badge' ? 'flex:1 0 auto' : 'flex:1;min-width:0') + '"><span data-pos="1" style="' + top + (row[1] === 'badge' ? ';max-width:100%;clip-path:inset(-20px 0);margin-left:1px' : '') + '">' + itemHTML(row[1]) + '</span></span>' +
+      '<span data-pos="2" style="' + top + side(2) + '">' + itemHTML(row[2]) + '</span></span>';
   }
   function fitSlotRows() {
     var crowded = [];
@@ -2371,7 +2368,7 @@
   // ---- units, seconds, Glance -----------------------------------------------------
   var OPT_SELECTS = [['optClock', 'clock'], ['optTemp', 'temp'], ['optDate', 'date'], ['optCityRows', 'cityRows'],
                      ['optSeconds', 'seconds'], ['optTimeAlign', 'timeAlign']];
-  function topLevel(key) { return ['cityRows', 'seconds', 'timeAlign', 'battery'].indexOf(key) >= 0; }
+  function topLevel(key) { return ['cityRows', 'seconds', 'timeAlign'].indexOf(key) >= 0; }
   function optGet(key) { return topLevel(key) ? s[key] : s.units[key]; }
   function optSet(key, v) { if (topLevel(key)) s[key] = v; else s.units[key] = v; }
   function renderOptions() {
@@ -2386,28 +2383,28 @@
     });
     var len = $('optGlanceLen');
     len.innerHTML = '';
-    [0.25, 0.5, 1, 2, 3].forEach(function (n) {
+    info.choices.glanceMinutes.forEach(function (n) {
       var opt = document.createElement('option'); opt.value = n; opt.textContent = t('minutes')(n); len.appendChild(opt);
     });
     len.value = s.glance.minutes;
     GLANCE_SWITCHES.forEach(function (g) { $(g[0]).checked = s.glance[g[1]]; });
     $('optCalBuzz').checked = s.calendarBuzz;
     var ml = $('optMeetLead'); ml.innerHTML = '';
-    [0, 5, 10, 15, 30, 60].forEach(function (n) { var o = el('option', '', t('meetLeads')(n)); o.value = n; ml.appendChild(o); });
-    ml.value = typeof s.meetingLead === 'number' ? s.meetingLead : 15;
+    info.meetingLeads.forEach(function (n) { var o = el('option', '', t('meetLeads')(n)); o.value = n; ml.appendChild(o); });
+    ml.value = typeof s.meetingLead === 'number' ? s.meetingLead : info.optionDefaults.meetingLead;
     $('optLeadZero').checked = s.leadingZero;
     var lp = $('optLowPower'); lp.innerHTML = '';
-    [0, 10, 20, 30].forEach(function (v) { var o = el('option', '', t('lowPowerOpts')(v)); o.value = v; lp.appendChild(o); });
-    lp.value = s.lowPower === undefined ? 20 : s.lowPower;
+    info.choices.lowPower.forEach(function (v) { var o = el('option', '', t('lowPowerOpts')(v)); o.value = v; lp.appendChild(o); });
+    lp.value = s.lowPower === undefined ? info.optionDefaults.lowPower : s.lowPower;
     var cs = $('optCalSource'); cs.innerHTML = '';
     ['phone', 'server'].forEach(function (v) { var o = el('option', '', t('calSources')[v]); o.value = v; cs.appendChild(o); });
     cs.value = info.calendarServer && s.calendarSource !== 'phone' ? 'server' : 'phone';   // auto shows as the server here
     $('calSourceRow').hidden = !info.calendarServer;   // only a private build has its own server
     $('grp-refresh-cal').hidden = !(info.calendarServer && s.calendarSource !== 'phone');   // the server's interval only for the server
     $('optText').value = s.text || '';
-    var rf = s.refresh || { weather: 30, calendar: 15, heartRate: 0, health: 0 };
-    [['optRefreshWx', 'weather', [10, 15, 30, 60, 120], 'refreshWxOpts'], ['optRefreshCal', 'calendar', [5, 10, 15, 30, 60], 'refreshWxOpts'],
-     ['optRefreshHr', 'heartRate', [0, 1, 2, 5, 10], 'refreshHrOpts'], ['optRefreshHealth', 'health', [0, 10, 60], 'refreshHealthOpts']].forEach(function (r) {
+    var rf = s.refresh || info.optionDefaults.refresh, RF = info.refreshChoices;
+    [['optRefreshWx', 'weather', RF.weather, 'refreshWxOpts'], ['optRefreshCal', 'calendar', RF.calendar, 'refreshWxOpts'],
+     ['optRefreshHr', 'heartRate', RF.heartRate, 'refreshHrOpts'], ['optRefreshHealth', 'health', RF.health, 'refreshHealthOpts']].forEach(function (r) {
       var sel = $(r[0]); sel.innerHTML = '';
       r[2].forEach(function (v) { var o = el('option', '', t(r[3])(v)); o.value = v; sel.appendChild(o); });
       sel.value = rf[r[1]];
@@ -2460,7 +2457,7 @@
   $('optLeadZero').onchange = function () { s.leadingZero = this.checked; markDirty(); };
   $('optLowPower').onchange = function () { s.lowPower = +this.value; markDirty(); };
   $('optColonAcc').onchange = function () { s.colonAccent = this.checked; markDirty(); };
-  $('optClockStatus').onchange = function () { s.clockStatus = this.checked; markDirty(); renderPreview(); };
+  $('optClockStatus').onchange = function () { s.clockStatus = this.checked; markDirty(); };
   $('optDndIcon').onchange = function () { s.dndIcon = this.checked; markDirty(); };
   $('optColonBlink').onchange = function () { s.colonBlink = this.checked; markDirty(); };
   $('optCalSource').onchange = function () {
@@ -2704,9 +2701,9 @@
     if (n.calendarSource === undefined) n.calendarSource = d.calendarSource || 'auto';
     if (n.text === undefined) n.text = d.text || '';
     if (n.notifCount === undefined) n.notifCount = true;
-    if (n.lowPower === undefined) n.lowPower = 20;
+    if (n.lowPower === undefined) n.lowPower = d.lowPower;
     if (!Array.isArray(n.statusHide)) n.statusHide = [];
-    n.refresh = Object.assign({ weather: 30, calendar: 15, heartRate: 0, health: 0 }, n.refresh || {});
+    n.refresh = Object.assign({}, d.refresh, n.refresh || {});
     ['zoneItems', 'countdown', 'stepsGoal', 'aqi'].forEach(function (k) { if (n[k] === undefined) n[k] = copy(d[k]); });
     if (n.colors === undefined) n.colors = Object.assign({}, d.colors);
     else if (n.colors && typeof n.colors.bg === 'string' && info && info.colors &&

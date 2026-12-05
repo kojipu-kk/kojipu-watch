@@ -826,6 +826,7 @@ function settingsInfo() {
     icons: Object.keys(BADGE_ICONS),
     glyphs: BADGE_ICONS,                       // icon name -> its glyph in the face's font (preview)
     optionDefaults: SETTINGS.OPTION_DEFAULTS,
+    choices: SETTINGS.CHOICES, refreshChoices: SETTINGS.REFRESH, meetingLeads: SETTINGS.MEETING_LEADS,   // the page offers exactly these
     items: SETTINGS.ITEMS, maxRows: SETTINGS.MAX_ROWS,
     colors: COLORS.pageInfo()
   };
