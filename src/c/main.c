@@ -1967,6 +1967,18 @@ static void health_timer_set(void) {   // after any settings message (the settin
     if (want) s_health_timer = app_timer_register(10000, health_poll, NULL);
 }
 
+// At start: tell the phone, which may have kept running and skips what it thinks the watch
+// already has (notifications are not kept over a restart). Retried while the outbox is busy.
+static void hello_phone(void *data) {
+    int tries = (int)(intptr_t)data;
+    DictionaryIterator *it;
+    if (app_message_outbox_begin(&it) == APP_MSG_OK) {
+        dict_write_uint8(it, MESSAGE_KEY_REQUEST_WEATHER, 1);
+        if (app_message_outbox_send() == APP_MSG_OK) return;
+    }
+    if (tries < 3) app_timer_register(3000, hello_phone, (void *)(intptr_t)(tries + 1));
+}
+
 static void update_hr(void) {
 #if defined(PBL_HEALTH)
     // While live, prefer the RAW metric: the filtered one is documented as "at most
@@ -2696,6 +2708,7 @@ static void init(void) {
     app_message_register_inbox_received(inbox_received_callback);
     app_message_register_outbox_failed(outbox_failed_callback);
     app_message_open(512, 64);
+    app_timer_register(2000, hello_phone, (void *)(intptr_t)0);
     reconfigure();   // minute tick by default + shake/touch sensors + notifies pkjs
 #if TT_DEV_STATE == 9
     app_timer_register(9000, dev_cycle_tick, NULL);    // rotate through all modes

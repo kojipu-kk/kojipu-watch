@@ -785,6 +785,28 @@ var twice = copy(ck); twice.clockItem = twice.slotRows[0][0];
 check('the clock item is not in a row too', ask({ type: 'set', settings: twice }).ok === false);
 check('a city time is no clock item', ask({ type: 'set', settings: badCk }).ok === false);
 
+// A message the watch already has is not sent again (each one wakes its radio) until an hour
+// has passed; a failed one, a changed value, or a fresh start sends it.
+(function () {
+  var was = Pebble.sendAppMessage, ok = true, n = 0;
+  Pebble.sendAppMessage = function (d, good, bad) { n++; if (ok) good(); else bad({}); };
+  tt.forgetDelivered();
+  tt.sendDict({ NXT_TITLE: 'A', NXT_START: 5 }); tt.sendDict({ NXT_TITLE: 'A', NXT_START: 5 });
+  check('an unchanged message is sent once', n === 1, String(n));
+  tt.sendDict({ NXT_TITLE: 'B', NXT_START: 5 });
+  check('a changed value is sent', n === 2, String(n));
+  tt.sendDict({ NXT_START: 5 });
+  check('a part the watch already has is not sent', n === 2, String(n));
+  ok = false; tt.sendDict({ AQI: 3 }); ok = true; tt.sendDict({ AQI: 3 });
+  check('a failed message is sent again', n === 4, String(n));
+  var realNow = Date.now; Date.now = function () { return realNow() + 3600001; };
+  tt.sendDict({ AQI: 3 }); Date.now = realNow;
+  check('an unchanged message goes again after an hour', n === 5, String(n));
+  tt.forgetDelivered(); tt.sendDict({ AQI: 3 });
+  check('after forgetting, everything is sent again', n === 6, String(n));
+  Pebble.sendAppMessage = was; tt.forgetDelivered();
+})();
+
 // Unknown and malformed messages answer with an error instead of throwing.
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);

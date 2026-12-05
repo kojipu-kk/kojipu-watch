@@ -249,11 +249,26 @@ function unitText(env, prop) {
   } catch (e) { return null; }
 }
 
-// Logs name the keys only: titles (meetings, notifications) and the text stay out of the logs.
+// Every message wakes the watch's radio, so one the watch already has is not sent again: each
+// key remembers the value the watch last confirmed. Unchanged values still go once an hour,
+// which also keeps the watch's weather fresh (it drops weather older than 3 hours).
+var delivered = {}, RESEND_MS = 3600000, startedAt = 0;
+function forgetDelivered() { delivered = {}; }   // the watch may have lost what it had: send all again
 function sendDict(dict, failed) {
+  var keys = Object.keys(dict), vals = {}, now = Date.now();
+  keys.forEach(function (k) { vals[k] = JSON.stringify(dict[k]); });
+  if (keys.length && keys.every(function (k) { var d = delivered[k]; return d && d.v === vals[k] && now - d.at < RESEND_MS; })) return;
+  // Logs name the keys only: titles (meetings, notifications) and the text stay out of the logs.
   Pebble.sendAppMessage(dict,
-    function () { console.log('TT: sent ' + Object.keys(dict).join(',')); },
-    function (e) { console.log('TT: send failed ' + Object.keys(dict).join(',')); if (failed) failed(e); });
+    function () {
+      var at = Date.now();
+      keys.forEach(function (k) { delivered[k] = { v: vals[k], at: at }; });
+      console.log('TT: sent ' + keys.join(','));
+    },
+    function (e) {
+      keys.forEach(function (k) { delete delivered[k]; });   // unknown on the watch now: the next one goes
+      console.log('TT: send failed ' + keys.join(',')); if (failed) failed(e);
+    });
 }
 
 // --- time rows and place weather ------------------------------------------------
@@ -689,7 +704,7 @@ var notifSub = null, notifPending = null;   // the latest snapshot while it has 
 function sendNotifications(d) {
   notifPending = d;
   sendDict(d, function () { /* kept in notifPending: the next sync sends it again */ });
-  // delivered or not, it is sent again with each sync until a newer one replaces it (cheap: three small values)
+  // offered again with each sync until a newer one replaces it; sendDict skips it once delivered
 }
 function notificationsShown() { return CONFIG.layout.indexOf('N') >= 0 || shown('notifications'); }
 function notificationDict(env) {
@@ -768,7 +783,8 @@ function masterTick() {
   IV.cal = [c, c * 2, c * 4];
   if (due(lastTz, IV.tz[z]))  { sendZones(); lastTz = Date.now(); }
   if (due(lastWx, IV.wx[z]))  { fetchWeather(); lastWx = Date.now(); }
-  // the phone's calendar and notifications move on every minute (cheap, no network); only a
+  // the phone's calendar and notifications are checked every minute (cheap, no network, and only a
+  // change reaches the watch: sendDict); only a
   // private build's server is fetched on its own interval
   if (!useServerCalendar() || due(lastCal, IV.cal[z])) { fetchCalendar(); if (useServerCalendar()) lastCal = Date.now(); }
   else syncNotifications();   // notifications every minute whatever the calendar does
@@ -805,6 +821,7 @@ function settingsInfo() {
 // zone temperatures are fetched for the cities now shown.
 // The change is already stored, so a send error is only logged: the next sync retries.
 function applySettings(next) {
+  forgetDelivered();   // a save sends the face in full, as a fresh start does
   var wasF = useFahrenheit(), wasAqi = CONFIG.aqi, wasCal = useServerCalendar();
   CONFIG = next;
   if (useServerCalendar() !== wasCal) { calGen++; CAL_EVENTS = null; sendCalendar({}); }   // the other source's meetings must not stay
@@ -946,6 +963,7 @@ if (typeof Pebble !== 'undefined') {
           onError: function (e) { console.log('TT: units source error ' + JSON.stringify(e)); } });
       } catch (e) { console.log('TT: no units source ' + e); }
     }
+    startedAt = Date.now();
     updateAll();
     lastTz = lastWx = lastCal = Date.now();
     setInterval(masterTick, MIN);
@@ -953,7 +971,9 @@ if (typeof Pebble !== 'undefined') {
 
   Pebble.addEventListener('appmessage', function (e) {
     if (!e.payload) return;
-    if (e.payload.REQUEST_WEATHER) fetchWeather();
+    // the watch has (re)started: it may have lost what this phone code thinks it has (a fresh
+    // start of the phone code sends everything anyway)
+    if (e.payload.REQUEST_WEATHER && Date.now() - startedAt > 30000) { forgetDelivered(); updateAll(); }
     if (typeof e.payload.WATCH_TZ === 'string' && e.payload.WATCH_TZ !== WATCH_TZ) {
       WATCH_TZ = e.payload.WATCH_TZ;
       try { localStorage.setItem('tt_watch_tz', WATCH_TZ); } catch (err) { /* ignore */ }
@@ -969,4 +989,4 @@ if (typeof Pebble !== 'undefined') {
 if (typeof module !== 'undefined') module.exports = {
   calendarEvents: calendarEvents, calendarPicks: calendarPicks, notificationDict: notificationDict, plain: plain, wxExtraBytes: wxExtraBytes, rainWarning: rainWarning, countdownAt: countdownAt, TZ_ALIAS: TZ_ALIAS, TZ_KNOWN: TZ_KNOWN, tzOffset: tzOffset, fnv1a: fnv1a, zrowsBytes: zrowsBytes, wrowsBytes: wrowsBytes, weatherIcon: weatherIcon, conditionText: conditionText, TZ_RULES: TZ_RULES, CONFIG: CONFIG, DEFAULTS: DEFAULTS,
   BASE: BASE, BADGE_ICONS: BADGE_ICONS, onConfigMessage: onConfigMessage, onPhoneUnits: onPhoneUnits,
-  optionsBits: optionsBits };
+  optionsBits: optionsBits, sendDict: sendDict, forgetDelivered: forgetDelivered };
