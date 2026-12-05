@@ -33,23 +33,76 @@ Ten of the faces you can make, each with its own layout, cities and colours.
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-05.png" width="200" alt="Racing red"><br><sub>Racing red</sub></td><td align="center"><img src="store/screenshots/emery-06.png" width="200" alt="Sunset"><br><sub>Sunset</sub></td><td align="center"><img src="store/screenshots/emery-07.png" width="200" alt="Ocean"><br><sub>Ocean</sub></td></tr></table>
 <table align="center"><tr><td align="center"><img src="store/screenshots/emery-08.png" width="200" alt="Paper"><br><sub>Paper</sub></td><td align="center"><img src="store/screenshots/emery-09.png" width="200" alt="Trail"><br><sub>Trail</sub></td><td align="center"><img src="store/screenshots/emery-10.png" width="200" alt="Ice"><br><sub>Ice</sub></td></tr></table>
 
-## The font
+## Make it yours
 
-Every glyph in all four sizes, and every icon. In the letters one square is one watch pixel and
-the red line is the baseline; the icons are drawn at twice that size on the watch. The map is
-made by `python3 tools/fontc.py map` (with Pillow installed).
+Almost everything on the face can be changed. Each preset is a whole face (layout, items, cities
+and colours), and you can keep up to ten presets and switch between them.
 
-<p align="center"><a href="docs/images/font-map.png"><img src="docs/images/font-map.png" width="900" alt="The Kojipu Watchface font: every glyph and icon"></a></p>
+### Your layout
 
-## What it shows
+- Eight rows that you arrange yourself, top to bottom
+- The time large or small. It can show your local time, your home time or a fixed city
+- Up to 7 **time rows**: another city's time with its code, and its weather, day or night,
+  AM/PM, or +1/−1 when its date differs from yours
+- Up to 4 **place weather** rows: a city's weather, conditions and temperature
+- The **weather here**, your **next meeting**, your **notifications** and a line of **your own text**
+- **Slot rows**: 1, 2 or 3 items side by side, chosen from 47 items, on as many rows as you like
 
-- The time, large or small, with the date and day of the week
-- Other cities' times, with their weather or day and night
-- The weather and air quality where you are
-- Your next meeting from the phone's calendar, and your notifications
-- Steps, heart rate, battery and status icons
-- A countdown, a badge with your own text, and more
-- A layout of up to eight rows you arrange yourself, in your own colours
+### Items
+
+- **Date:** day, date, weekday and month (short or long), day of the month, ISO week, year,
+  full date, ISO date
+- **Time:** compact time zones (up to 6), a countdown to a date with your own label
+- **Weather:** icon, conditions, temperature, sunrise and sunset, today's high and low,
+  chance of rain, air quality (European or US scale); a rain warning on the weather row, with
+  an optional buzz; a smiling sun on clear days if you like
+- **Health:** steps, distance, calories, sleep, deep sleep, active time, heart rate (live during
+  a Glance), average heart rate, heart rate range, a typical day's steps, a steps goal, steps left
+- **Phone:** the next meeting with a warning buzz (up to an hour before), notifications with the
+  latest app and title (Android), battery, and status icons for Bluetooth, Do Not Disturb and
+  charging
+- **Your own:** a badge with an icon and up to 50 characters, which scrolls when it is long
+
+### Colours
+
+- 8 backgrounds and 35 accent colours. Only combinations that read well are offered
+- Or your own colours: any of the watch's 64 colours for the background, text and accent
+- An accent that **changes by itself**:
+  - **every hour:** a new colour each hour, never the same twice in a row; you can leave
+    out colours you don't like
+  - **by time of day:** dawn, day, evening and night
+  - **by the outside temperature:** six steps, from below 0 °C to above 32 °C
+- All text in the accent colour, colons in the accent, and a blinking colon
+
+### A shake of the wrist
+
+A **Glance** brings up, for 15 seconds to 3 minutes:
+
+- seconds;
+- live heart rate;
+- the battery level;
+- the day's weather details;
+- long text scrolling into view.
+
+A light buzz marks each full minute, so you can follow a short timer without looking.
+
+### Battery
+
+- Seconds off, only during a Glance, or always
+- **Quiet** while Do Not Disturb is on: no seconds or heart rate, and fewer phone updates
+- **Low power mode** below 10, 20 or 30% battery: the face slows down and keeps the Glance
+- How often the weather, heart rate and health items update. The phone sends only what has
+  changed
+
+### Units and details
+
+12 or 24 hours, °C or °F and the date order follow your phone, or you set them. You can also
+choose:
+
+- a leading zero (09:05 or 9:05);
+- a centred clock;
+- the battery as an icon or a number;
+- letters instead of icons for some items.
 
 Everything is set on the settings page in the Pebble app, in English or Japanese. It previews
 the face as you go, and every row opens its own settings.
@@ -61,6 +114,14 @@ the face as you go, and every row opens its own settings.
 
 The Next meeting row reads the phone's calendar. A build of your own can read it from your
 own server instead: see [Your own calendar server](docs/calendar-server.md).
+
+## The font
+
+Every glyph in all four sizes, and every icon. In the letters one square is one watch pixel and
+the red line is the baseline; the icons are drawn at twice that size on the watch. The map is
+made by `python3 tools/fontc.py map` (with Pillow installed).
+
+<p align="center"><a href="docs/images/font-map.png"><img src="docs/images/font-map.png" width="900" alt="The Kojipu Watchface font: every glyph and icon"></a></p>
 
 ## Platforms
 
