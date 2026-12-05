@@ -7,7 +7,7 @@
 #   5 tmr(all-day)            6 long title (tap-scroll truncation)
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
-MAIN="$REPO/src/c/main.c"
+DEV="$REPO/src/c/dev.h"
 TS="$(date +%Y%m%d-%H%M%S)"
 TMP="$REPO/temp"
 LOG="$TMP/$TS-dev.log"
@@ -34,7 +34,7 @@ echo "> display mode: $MODE"
 # keep only the 10 most recent dev run logs
 ls -1t "$TMP"/*-dev.log 2>/dev/null | tail -n +11 | xargs -r rm -f
 
-set_state() { sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $1/" "$MAIN"; }
+set_state() { sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $1/" "$DEV"; }
 trap 'set_state 0' EXIT
 
 boot() {

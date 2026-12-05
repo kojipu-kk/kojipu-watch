@@ -12,7 +12,7 @@
 #   tools/dev-run.sh shot [name]                 screenshot the running emulator -> temp/
 #   tools/dev-run.sh stop                      stop the emulator
 set -uo pipefail
-. "$(dirname "$0")/env.sh"; MAIN="$REPO/src/c/main.c"; TMP="$REPO/temp"
+. "$(dirname "$0")/env.sh"; DEV="$REPO/src/c/dev.h"; TMP="$REPO/temp"
 cd "$REPO"; mkdir -p "$TMP"
 TS="$(date +%Y%m%d-%H%M%S)"; LOG="$TMP/$TS-run.log"
 ( ls -1t "$TMP"/*-run.log 2>/dev/null | tail -n +11 | xargs -r rm -f ) || true
@@ -47,10 +47,10 @@ else
 fi
 
 # Build with the dev state, then immediately reset source to 0 (artifact keeps the state).
-sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$MAIN"
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$DEV"
 echo "> build (TT_DEV_STATE=$STATE, $MODE)…"
 ok=1; PBW="$("$REPO/tools/build.sh" 2>>"$LOG" | tail -1)" && [ -f "$PBW" ] || ok=0
-sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE 0/" "$MAIN"
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE 0/" "$DEV"
 [ "$ok" = 1 ] || { echo "BUILD FAILED:"; grep -aiE 'error:' "$LOG" | tail -6; exit 1; }
 
 if running; then

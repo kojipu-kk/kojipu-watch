@@ -12,14 +12,14 @@ exec > >(tee "$LOG") 2>&1
 [ -n "${SDL_VIDEODRIVER:-}" ] || { [ -n "${WAYLAND_DISPLAY:-}" ] && export SDL_VIDEODRIVER=wayland || export SDL_VIDEODRIVER=offscreen; }
 echo "> $(date '+%F %T') store assets, as $(whoami) on $(hostname), $(git log --oneline -1)"
 # a made-up meeting for the screenshots (TT_DEV_STATE 7); the source goes back to 0 whatever happens
-MAIN="$REPO/src/c/main.c"
-WAS="$(sed -n 's/^#define TT_DEV_STATE \([0-9]*\).*/\1/p' "$MAIN")"   # put back as it was
+DEV="$REPO/src/c/dev.h"
+WAS="$(sed -n 's/^#define TT_DEV_STATE \([0-9]*\).*/\1/p' "$DEV")"   # put back as it was
 # and the .pbw with the made-up data is deleted, so it can never be uploaded by mistake
-trap 'sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$MAIN"; rm -f "$REPO"/build/*.pbw' EXIT
+trap 'sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$DEV"; rm -f "$REPO"/build/*.pbw' EXIT
 STATE=7; for a in "$@"; do [ "$a" = --glance ] && STATE=8; done   # 8: the Glance GIF (a long meeting at 23:00)
-sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$MAIN"
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$DEV"
 pebble build >/dev/null 2>&1 || { echo "FAIL build"; exit 1; }
-sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$MAIN"
+sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$DEV"
 timeout 180 pebble install --emulator emery || { echo "FAIL install (try tools/dev-run.sh stop, then again)"; exit 1; }
 TT_STORE_BUILD=$STATE python3 tools/store-assets.py "$@"
 ST=$?

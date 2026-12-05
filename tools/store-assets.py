@@ -35,7 +35,7 @@ ORIGINAL = os.path.join(REPO, 'temp', 'store-original-preset.json')
 UNDO_FAILED = []   # emulator changes the capture could not undo
 BANNER = 0   # the face on the banner: Everyday, black and red
 
-# The Glance GIF: the watch at 22:14 in Tokyo, so the made-up meeting (main.c TT_DEV_STATE 8) is
+# The Glance GIF: the watch at 22:14 in Tokyo, so the made-up meeting (dev.h TT_DEV_STATE 8) is
 # "23:00 PRODUCT DESIGN", London is in the day and Sydney after midnight; a heart badge, made-up text.
 GLANCE_ZONE = ('Asia/Tokyo', 35.6762, 139.6503)
 GLANCE_TIME = '22:14:01'   # set again just before the recording: the GIF stays in one minute

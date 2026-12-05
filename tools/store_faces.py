@@ -69,7 +69,7 @@ def named(bg, accent, mode='fixed', all_accent=False):
 
 def everyday(watch_tz=None):
     """The everyday use, first and on the banner: rain here, thunder in London, a moon in Sydney
-    (the store build makes that weather up, main.c TT_DEV_STATE 7), the next meeting, in black and red."""
+    (the store build makes that weather up, dev.h TT_DEV_STATE 7), the next meeting, in black and red."""
     return {
         'colors': named('black', 'red'),
         'rows': [row('day', 'badge', 'date'), clock(None), {'items': [{'type': 'weatherHere'}]},
@@ -84,7 +84,7 @@ SHORT_GLANCE = {'on': True, 'minutes': 0.25, 'scroll': True, 'battery': True, 'h
 
 def widgets():
     """The Glance GIF's second face: what the Everyday face does not show (the rain warning, the heart
-    rate and the notification are made up, main.c TT_DEV_STATE 8)."""
+    rate and the notification are made up, dev.h TT_DEV_STATE 8)."""
     return {
         'colors': named('black', 'red'), 'clockItem': 'battery',
         'rows': [row('dayLong', 'week'), clock(None, 'small'), {'items': [{'type': 'weatherHere'}]},
