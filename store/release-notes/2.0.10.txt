@@ -1,0 +1,5 @@
+- New: low power mode: below 10, 20 or 30% battery (20% to start, or off) the face saves power while not charging: no seconds or live heart rate, long text scrolls once, health items update once a minute, and the phone sends updates less often. A wrist shake still brings the Glance
+- New: a setting for how often health items (steps, distance, calories, sleep, heart rate average) update on screen: as the watch reports, every 10 seconds, or every minute
+- Better battery life: the phone sends only what has changed, the watch redraws only the parts of the face that change, and failed notification updates wait longer before trying again
+- Smoother scrolling text in a Glance
+- Settings: fixed two hints (up to 7 slot rows; countdown dates from 1970)
