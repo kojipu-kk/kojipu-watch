@@ -27,7 +27,7 @@ Narrower forms are proposals; the first form is always today's.
 | `IT_DAY_NUM` (dayNum) | day of the month | "28" | - | fixed | - |
 | `IT_WEEK` (week) | accent W + ISO week | "W53" | - | fixed | - |
 | `IT_YEAR` (year) | year | "2026" | - | fixed | - |
-| `IT_FULL_DATE` (fullDate) | "6 DEC 2026" or "DEC 6 2026" (date order) | "28 SEP 2026" | - | locale | without the year ("28 SEP"), then the date ("28/09") |
+| `IT_FULL_DATE` (fullDate) | "6 DEC 2026" or "DEC 6 2026" (date order) | "28 SEP 2026" | - | locale | the year in two digits ("28 SEP 26"), then without it ("28 SEP") |
 | `IT_ISO_DATE` (isoDate) | 2026-12-06, dashes in accent | fixed digits | - | fixed | month and day ("12-06") |
 | `IT_BADGE` (badge) | icon 24 + text 14 | the room left | - | scrolling | - |
 | `IT_TEXT` (text, compact) | text, 24 | 31 characters | nothing | phone text | 19 px, then scrolling (today it is left out when too wide) |

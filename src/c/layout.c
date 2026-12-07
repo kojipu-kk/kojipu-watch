@@ -214,6 +214,7 @@ void apply_layout(void) {
     layer_mark_dirty(s_frame_layer);
 }
 void window_load(Window *window) {
+    fit_dirty();   // new fonts and row widths
     Layer *root = window_get_root_layer(window);
     GRect b = layer_get_bounds(root);
     int w = b.size.w;

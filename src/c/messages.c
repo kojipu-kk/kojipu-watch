@@ -193,6 +193,7 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
 #endif
 
+    fit_dirty();   // settings, codes and labels may have changed the rows' widest content
 #if TT_FIXTURE
     // the text is the face's own setting (dev builds skip the block above, which holds it)
     if ((tp = dict_find(iter, MESSAGE_KEY_TEXT)) && tp->type == TUPLE_CSTRING)

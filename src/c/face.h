@@ -336,6 +336,10 @@ int put(GContext *ctx, GRect lb, const char *t, GColor col, int x);
 int badge_draw(GContext *ctx, GRect lb, int x, int w);
 int local_day(time_t t);
 int item_draw(GContext *ctx, GRect lb, int id, int x);
+int item_draw_f(GContext *ctx, GRect lb, int id, int x, int form);
+int item_forms(int id);
+int item_wmax(int id, int form);
+void fit_dirty(void);   // something that sets an item's widest content changed: refit the rows
 void row_draw(Layer *layer, GContext *ctx, int r);
 void notif_update_proc(Layer *layer, GContext *ctx);
 void text_update_proc(Layer *layer, GContext *ctx);

@@ -1,6 +1,7 @@
 // Kojipu Watch: Slot rows (H in the layout) and their items, the notification and text rows.
 
 #include "face.h"
+#include "fit.h"
 
 #define BD_MARGIN 1                       // clear space either side of the badge, past the 4 px item gap
 
@@ -127,7 +128,8 @@ int local_day(time_t t) {
     int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + doe - 719468;
 }
-int item_draw(GContext *ctx, GRect lb, int id, int x) {
+// An item in one of its forms (0: the full one; item_forms() says how many it has, fit.c picks).
+int item_draw_f(GContext *ctx, GRect lb, int id, int x, int form) {
     char b[16];
     switch (id) {
     case IT_DAY: return put(ctx, lb, s_dow_buf, s_fg, x);
@@ -139,12 +141,20 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
         return w;
     }
     case IT_BADGE: return badge_draw(ctx, lb, x, badge_draw(NULL, lb, x, 0));
-    case IT_DAY_LONG:  return put(ctx, lb, s_dayl_buf, s_fg, x);
+    case IT_DAY_LONG:  return put(ctx, lb, form ? s_dow_buf : s_dayl_buf, s_fg, x);
     case IT_MONTH:     return put(ctx, lb, s_mon_buf, s_fg, x);
-    case IT_MONTH_LONG: return put(ctx, lb, s_monl_buf, s_fg, x);
+    case IT_MONTH_LONG: return put(ctx, lb, form ? s_mon_buf : s_monl_buf, s_fg, x);
     case IT_DAY_NUM:   return put(ctx, lb, s_dnum_buf, s_fg, x);
     case IT_YEAR:      return put(ctx, lb, s_year_buf, s_fg, x);
-    case IT_FULL_DATE: return put(ctx, lb, s_fdate_buf, s_fg, x);
+    case IT_FULL_DATE:
+        if (form) {   // 1: the year in two digits, "DEC 6 26"; 2: without it, "DEC 6"
+            strncpy(b, s_fdate_buf, sizeof(b)); b[sizeof(b) - 1] = 0;
+            char *sp = strrchr(b, ' ');
+            if (sp && form == 1 && strlen(sp + 1) == 4) memmove(sp + 1, sp + 3, 3);
+            else if (sp) *sp = 0;
+            return put(ctx, lb, b, s_fg, x);
+        }
+        return put(ctx, lb, s_fdate_buf, s_fg, x);
     case IT_WEEK: {    // accent W, then the number
         int w = put(ctx, lb, "W", s_acc, x) + 2;
         return w + put(ctx, lb, s_week_buf, s_fg, x + w);
@@ -152,7 +162,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
     case IT_ISO_DATE: {   // the dashes in the accent, like the date's slash
         int w = 0;
         char part[6];
-        const char *p = s_iso_buf;
+        const char *p = form && strlen(s_iso_buf) > 5 ? s_iso_buf + 5 : s_iso_buf;   // form 1: month and day
         while (*p) {
             int n = 0;
             while (p[n] && p[n] != '-' && n < 5) { part[n] = p[n]; n++; }
@@ -170,7 +180,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
         int w = 0;
         if (ic) w = ctx ? draw_vc(ctx, lb, ic, s_font_text24, SZ_24, s_acc, x, text_w(s_font_text24, ic) + 4, GTextAlignmentLeft)
                         : text_w(s_font_text24, ic);
-        if (id == IT_WX_ICON) return w;
+        if (id == IT_WX_ICON || form) return w;   // form 1 of the condition: the icon only
         if (w) w += 4;
         int cw = text_w(s_font_wx, s_cond_buf);
         if (ctx) draw_vcn(ctx, lb, s_cond_buf, s_font_wx, SZ_WX, s_fg, x + w, cw + 6, GTextAlignmentLeft);
@@ -207,6 +217,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
         if (d < 0 || d > 1 || s_whi[d] <= NO_TEMP || s_wlo[d] <= NO_TEMP) return put(ctx, lb, "--", s_fg, x);
         snprintf(b, sizeof(b), "%d°", s_whi[d]);
         int w = put(ctx, lb, b, s_fg, x);
+        if (form) return w;   // form 1: the high only
         w += put(ctx, lb, "/", s_acc, x + w);
         snprintf(b, sizeof(b), "%d°", s_wlo[d]);
         return w + put(ctx, lb, b, s_fg, x + w);
@@ -244,7 +255,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
         const WRow *r = &s_w[k];
         int w = text_w(s_font_badge, r->code) + 3;   // the code in the badge font, like a compact time
         if (ctx) draw_vcn(ctx, lb, r->code, s_font_badge, SZ_WX, s_acc, x, w + 6, GTextAlignmentLeft);
-        const char *ic = wx_icon(r->icon, -1);
+        const char *ic = form ? NULL : wx_icon(r->icon, -1);   // form 1: without the icon
         if (ic) {
             int iw = text_w(s_font_text24, ic);
             if (ctx) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_fg, x + w, iw + 4, GTextAlignmentLeft);
@@ -276,6 +287,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
     case IT_NOTIF: {   // the phone's notifications: bell and count (nothing until known, -- without permission)
         if (s_notif_n == -1) return 0;
         char n[8]; num_text(n, sizeof(n), s_notif_n);
+        if (s_notif_n > 99) strncpy(n, "99+", sizeof(n));
         int w = (ctx ? draw_vc(ctx, lb, ICON_BELL, s_font_text24, SZ_24, s_acc, x, ICON_SMALL_W + 4, GTextAlignmentLeft)
                      : text_w(s_font_text24, ICON_BELL)) + 4;
         return w + put(ctx, lb, n, s_fg, x + w);
@@ -283,7 +295,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
     case IT_TEXT: return s_text[0] ? put(ctx, lb, s_text, s_fg, x) : 0;   // the text complication, compact
     case IT_WX_HERE: {   // weather here's compact form: icon and temperature, nothing until the first reading
         if (s_temp_val <= NO_TEMP) return s_cond_buf[0] ? put(ctx, lb, "--", s_fg, x) : 0;   // too old, or none yet
-        const char *ic = wx_here_icon(OPT_HAPPY_ITEMS);
+        const char *ic = form ? NULL : wx_here_icon(OPT_HAPPY_ITEMS);   // form 1: the temperature only
         int w = 0;
         if (ic) { int iw = text_w(s_font_text24, ic); if (ctx) draw_vcn(ctx, lb, ic, s_font_text24, SZ_24, s_acc, x, iw + 4, GTextAlignmentLeft); w = iw + 3; }
         int tw = temp_w(s_temp_val);
@@ -299,7 +311,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
                 snprintf(b, sizeof(b), "%dD", local_day((time_t)s_cd_at) - local_day(time(NULL)));
             else snprintf(b, sizeof(b), "%ld:%02ld", left / 3600, (left % 3600) / 60);
         }
-        if (!s_cd_lbl[0]) return put(ctx, lb, b, s_fg, x);
+        if (!s_cd_lbl[0] || form) return put(ctx, lb, b, s_fg, x);   // form 1: without the label
         return label_value(ctx, lb, s_cd_lbl, b, x);
     }
     case IT_STEPS_GOAL: case IT_STEPS_LEFT: {   // % of the goal, or the steps still to go (+ past it)
@@ -366,7 +378,7 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
         // low. While charging and during a Glance the icon gets the number before it.
         bool low = s_battery_level <= 30;
         bool icon = !(s_opts & OPT_BATT_NUMBER);
-        bool num = !icon || s_glance || battery_state_service_peek().is_charging;
+        bool num = !icon || (!form && (s_glance || battery_state_service_peek().is_charging));   // form 1: the icon alone
         int w = 0;
         if (num) {
             snprintf(b, sizeof(b), "%d", s_battery_level);
@@ -403,13 +415,216 @@ int item_draw(GContext *ctx, GRect lb, int id, int x) {
     default: return 0;
     }
 }
+int item_draw(GContext *ctx, GRect lb, int id, int x) { return item_draw_f(ctx, lb, id, x, 0); }
+
+// ---- Fitting (docs/fitting.md) ------------------------------------------------------------
+// Each item's width at its widest content, per form: what fit.c decides by, so a row's forms
+// and drops are set when it is placed and never move with the values (only the badge flexes).
+// An item reserves its room before its data is in.
+
+// The widest digit of a font, as a 1-character string (digits differ in width).
+static const char *wide_digit(GFont f) {
+    static GFont fs[2]; static char ds[2][2];
+    for (int i = 0; i < 2; i++) if (fs[i] == f) return ds[i];
+    int k = fs[0] ? 1 : 0, best = -1;
+    ds[k][0] = '8'; ds[k][1] = 0;
+    for (char c = '0'; c <= '9'; c++) {
+        char t[2] = { c, 0 };
+        int w = text_w(f, t);
+        if (w > best) { best = w; ds[k][0] = c; }
+    }
+    fs[k] = f;
+    return ds[k];
+}
+// `tpl` with every 'D' made the font's widest digit, measured.
+static int tpl_w(GFont f, const char *tpl) {
+    char t[16], d = wide_digit(f)[0];
+    int i = 0;
+    for (; tpl[i] && i < 15; i++) t[i] = tpl[i] == 'D' ? d : tpl[i];
+    t[i] = 0;
+    return text_w(f, t);
+}
+static int w24(const char *tpl) { return tpl_w(s_font_text24, tpl); }
+static int max2(int a, int b) { return a > b ? a : b; }
+// The widest of the watch's 7 day or 12 month names (strftime: its language), upper case.
+static int names_w(const char *fmt, int n, bool mon) {
+    int w = 0;
+    for (int i = 0; i < n; i++) {
+        struct tm t = { 0 };
+        t.tm_mday = 1; t.tm_year = 126;
+        if (mon) t.tm_mon = i; else t.tm_wday = i;
+        char b[16];
+        strftime(b, sizeof(b), fmt, &t);
+        for (char *p = b; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+        w = max2(w, text_w(s_font_text24, b));
+    }
+    return w;
+}
+static int wx_icon_wmax(void) {
+    int w = 0;
+    for (int i = 0; i <= 11; i++) { const char *ic = wx_icon((uint8_t)i, 12); if (ic) w = max2(w, text_w(s_font_text24, ic)); }
+    const char *moon = wx_icon(255, 0);
+    if (moon) w = max2(w, text_w(s_font_text24, moon));
+    return w;
+}
+// Temperatures are budgeted from -9° to 99° (°F: to 1DD°): colder than -9 is rare, and draws
+// wider; row_draw still keeps items apart then.
+#define TEMP_TPL(f) ((s_opts & OPT_FAHRENHEIT) ? max2(max2(tpl_w(f, "-D°"), tpl_w(f, "DD°")), tpl_w(f, "1DD°")) \
+                                              : max2(tpl_w(f, "-D°"), tpl_w(f, "DD°")))
+static int temp_wmax(void) { return TEMP_TPL(s_font_wx) + text_w(s_font_wx, (s_opts & OPT_FAHRENHEIT) ? "F" : "C"); }
+static int label_wmax(const char *label, const char *tpl) { return w24(label) + 4 + w24(tpl); }
+static int icon_wmax(const char *ic, const char *tpl) { return text_w(s_font_text24, ic) + 4 + w24(tpl); }
+static int hr_wmax(const char *tpl) {
+    if (s_opts & OPT_HR_LABEL) return label_wmax("HR", tpl);
+    return text_w(s_font_text24, ICON_HEART_BIG) + 4 + w24(tpl);
+}
+
+int item_forms(int id) {
+    switch (id) {
+    case IT_FULL_DATE: return 3;
+    case IT_DAY_LONG: case IT_MONTH_LONG: case IT_ISO_DATE: case IT_WX_COND:
+    case IT_WX_HERE: case IT_HILO: case IT_PLACE1: case IT_PLACE2: case IT_PLACE3: case IT_PLACE4:
+        return 2;
+    case IT_COUNTDOWN: return s_cd_lbl[0] ? 2 : 1;
+    case IT_BATT: return (s_opts & OPT_BATT_NUMBER) ? 1 : 2;
+    default: return 1;
+    }
+}
+// The width of `id` in `form` at its widest content; 0: it takes no room (nothing to show ever).
+int item_wmax(int id, int form) {
+    switch (id) {
+    case IT_DAY: return names_w("%a", 7, false);
+    case IT_DAY_LONG: return form ? names_w("%a", 7, false) : names_w("%A", 7, false);
+    case IT_DATE: { GFont f = s_font_text24; return mono_w("88/88", digit_w(f), digit_slash_w(f), 1); }
+    case IT_MONTH: return names_w("%b", 12, true);
+    case IT_MONTH_LONG: return form ? names_w("%b", 12, true) : names_w("%B", 12, true);
+    case IT_DAY_NUM: return w24("DD");
+    case IT_YEAR: return w24("DDDD");
+    case IT_WEEK: return w24("W") + 2 + w24("DD");
+    case IT_FULL_DATE: return names_w("%b", 12, true) + w24(form == 2 ? "DD " : form == 1 ? "DD  DD" : "DD  DDDD");
+    case IT_ISO_DATE: return form ? w24("DD-DD") : w24("DDDD-DD-DD");
+    case IT_BADGE: return 0;   // takes the room left (row_draw)
+    case IT_TEXT: return s_text[0] ? text_w(s_font_text24, s_text) : 0;   // a setting: its own width
+    case IT_NOTIF: return text_w(s_font_text24, ICON_BELL) + 4 + max2(w24("DD"), w24("99+"));
+    case IT_MEETING: return max2(w24("DD:DD"), w24("TMR"));
+    case IT_HR: return HAS_HR ? hr_wmax("DDD") + 3 + w24("!") : 0;
+    case IT_HR_AVG: return HAS_HR ? label_wmax("AV", "DDD") : 0;
+    case IT_HR_RANGE: return HAS_HR ? hr_wmax("DDD-DDD") : 0;
+    case IT_STEPS: return (s_opts & OPT_ST_LABEL) ? label_wmax("ST", "DDDDD") : icon_wmax(ICON_STEPS, "DDDDD");
+    case IT_STEPS_TYP: case IT_STEPS_LEFT: return icon_wmax(ICON_STEPS, "+DDDDD");
+    case IT_STEPS_GOAL: return icon_wmax(ICON_STEPS, "DDD%");
+    case IT_DIST: return label_wmax(s_dist_imperial ? "MI" : "KM", "DD.D");
+    case IT_KCAL: return label_wmax("KC", "DDDD");
+    case IT_SLEEP: return label_wmax("SL", "DD:DD");
+    case IT_DEEP: return label_wmax("DS", "DD:DD");
+    case IT_ACTIVE: return label_wmax("AT", "DD:DD");
+    case IT_AQI: return label_wmax("AQ", "DDD");
+    case IT_RAIN: return (s_opts & OPT_RN_LABEL) ? label_wmax("RN", "100%") : icon_wmax(ICON_RAIN, "100%");
+    case IT_SUN: return ((s_opts & OPT_SUN_LABEL) ? max2(w24("SR"), w24("SS"))
+                         : max2(text_w(s_font_text24, ICON_SUNRISE), text_w(s_font_text24, ICON_SUNSET))) + 4 + w24("DD:DD");
+    case IT_HILO: { int t = TEMP_TPL(s_font_text24); return form ? t : 2 * t + w24("/"); }
+    case IT_BATT: {
+        int num = w24("100%"), icon = ICON_BIG_W;
+        if (s_opts & OPT_BATT_NUMBER) return num;
+        return form ? icon : num + 2 + icon;
+    }
+    case IT_STATUS: {
+        int w = 0, n = 0;
+        const char *ic[3] = { (s_opts & OPT_ST_NO_BT) ? NULL : ICON_BLUETOOTH, (s_opts & OPT_ST_NO_DND) ? NULL : ICON_DND,
+                              (s_opts & OPT_ST_NO_CHG) ? NULL : ICON_CHARGING };
+        for (int i = 0; i < 3; i++) if (ic[i]) { w += text_w(s_font_text24, ic[i]); n++; }
+        return n ? w + 4 * (n - 1) : 0;
+    }
+    case IT_WX_ICON: return wx_icon_wmax();
+    case IT_WX_COND: {
+        static const char *const COND[] = { "OVERCAST", "ICY RAIN", "DRIZZLE", "SHOWERS", "CLOUDY", "STORM" };
+        if (form) return wx_icon_wmax();
+        int c = 0;
+        for (unsigned i = 0; i < ARRAY_LENGTH(COND); i++) c = max2(c, text_w(s_font_wx, COND[i]));
+        return wx_icon_wmax() + 4 + c;
+    }
+    case IT_WX_TEMP: return temp_wmax();
+    case IT_WX_HERE: return form ? temp_wmax() : wx_icon_wmax() + 3 + temp_wmax();
+    case IT_ZONE1: case IT_ZONE2: case IT_ZONE3: case IT_ZONE4: case IT_ZONE5: case IT_ZONE6: {
+        int k = zone_k(id);
+        if (!s_sz_code[k][0]) return 0;   // no such zone set
+        return text_w(s_font_badge, s_sz_code[k]) + 3 + tpl_w(s_font_wx, "DD:DD");
+    }
+    case IT_PLACE1: case IT_PLACE2: case IT_PLACE3: case IT_PLACE4: {
+        int k = id - IT_PLACE1;
+        int cw = text_w(s_font_badge, k < s_nw && s_w[k].code[0] ? s_w[k].code : "WWW") + 3;
+        return cw + (form ? 0 : wx_icon_wmax() + 3) + temp_wmax();
+    }
+    case IT_COUNTDOWN: {
+        int v = max2(w24("DDD") + text_w(s_font_text24, "D"), w24("DD:DD"));   // "999D" or "23:59"
+        return s_cd_lbl[0] && !form ? w24(s_cd_lbl) + 4 + v : v;
+    }
+    default: return 0;
+    }
+}
+
+// A row's forms are set from its items' widths today (today's words and values), refit at midnight,
+// on settings (fit_dirty), and when a value outgrows what its row was fitted for (steps passing
+// 9999): forms only step down during a day, never back and forth. An item without data yet
+// keeps a realistic room (item_wmax), so nothing moves when it arrives.
+static uint16_t s_fit_gen = 1;
+static int s_fit_day = -1;
+void fit_dirty(void) { s_fit_gen++; if (!s_fit_gen) s_fit_gen = 1; }
+static struct { uint16_t gen; int16_t w; uint8_t it[3]; uint8_t form[3]; int16_t bw[3][FIT_FORMS]; } s_fit[MAX_ROWS];
+
+static int item_now_w(int id, int form, GRect lb) {
+    int w = item_draw_f(NULL, lb, id, 0, form);
+    // Live ones widen during a Glance, while charging or in Do Not Disturb: their widest state.
+    if (id == IT_BATT || id == IT_HR || id == IT_STATUS) { int m = item_wmax(id, form); if (m > w) w = m; }
+    return w > 0 ? w : item_wmax(id, form);   // no data yet: its room
+}
+static void row_forms(int r, GRect lb, const uint8_t *it, uint8_t form[3]) {
+    int W = lb.size.w;
+    if (r < 0 || r >= MAX_ROWS) { form[0] = form[1] = form[2] = 0; return; }
+    int today = local_day(time(NULL));
+    if (today != s_fit_day) { s_fit_day = today; fit_dirty(); }
+    bool fresh = !(s_fit[r].gen == s_fit_gen && s_fit[r].w == W && !memcmp(s_fit[r].it, it, 3));
+    bool grew = false;
+    if (!fresh)   // the forms shown: still within what the row was fitted for?
+        for (int j = 0; j < 3; j++) {
+            uint8_t f = s_fit[r].form[j];
+            if (!it[j] || it[j] == IT_BADGE || f == FIT_DROP) continue;
+            int w = item_now_w(it[j], f, lb);
+            if (w > s_fit[r].bw[j][f]) { grew = true; break; }
+        }
+    if (!fresh && !grew) { memcpy(form, s_fit[r].form, 3); return; }
+    FitItem fi[3];
+    int bi = -1;
+    for (int j = 0; j < 3; j++) {
+        fi[j].n = 0;
+        if (!it[j] || it[j] == IT_BADGE) { if (it[j] == IT_BADGE) bi = j; continue; }
+        int n = item_forms(it[j]);
+        if (n > FIT_FORMS) n = FIT_FORMS;
+        for (int f = 0; f < n; f++) {
+            int w = item_now_w(it[j], f, lb);
+            if (!fresh && s_fit[r].bw[j][f] > w) w = s_fit[r].bw[j][f];   // never narrower within the day
+            fi[j].w[f] = (int16_t)w;
+        }
+        // a full date beside a year item: no "26" step (it would repeat the year), straight to without it
+        if (it[j] == IT_FULL_DATE && n > 2 && (it[0] == IT_YEAR || it[1] == IT_YEAR || it[2] == IT_YEAR)) fi[j].w[1] = fi[j].w[0];
+        if (fi[j].w[0] > 0) fi[j].n = (uint8_t)n;
+    }
+    // the badge needs at least its icon and a little text
+    if (bi >= 0) { fi[bi].n = 1; fi[bi].w[0] = (int16_t)(badge_icon_w() + 3 + 2 * BD_MARGIN + 12); }
+    fit_row(fi, W, 4, form);
+    s_fit[r].gen = s_fit_gen; s_fit[r].w = (int16_t)W; memcpy(s_fit[r].it, it, 3); memcpy(s_fit[r].form, form, 3);
+    for (int j = 0; j < 3; j++) for (int f = 0; f < FIT_FORMS; f++) s_fit[r].bw[j][f] = f < fi[j].n ? fi[j].w[f] : 0;
+}
+
 void row_draw(Layer *layer, GContext *ctx, int r) {
     GRect lb = layer_get_bounds(layer);
     const uint8_t *it = s_rows[r];
     int W = lb.size.w, wd[3], bi = -1;
+    uint8_t form[3];
+    row_forms(r, lb, it, form);   // which items show, in which form (refit daily)
     for (int j = 0; j < 3; j++) {
-        wd[j] = it[j] ? item_draw(NULL, lb, it[j], 0) : 0;
-        if (it[j] == IT_BADGE) bi = j;
+        wd[j] = it[j] && form[j] != FIT_DROP ? item_draw_f(NULL, lb, it[j], 0, form[j]) : 0;
+        if (it[j] == IT_BADGE && form[j] != FIT_DROP) bi = j;
     }
     if (bi >= 0) {
         // The badge takes the room the others leave (in the middle with a margin either
@@ -421,11 +636,11 @@ void row_draw(Layer *layer, GContext *ctx, int r) {
         if (wd[bi] > room) wd[bi] = room;
     }
     int wl = wd[0], wm = wd[1], wr = wd[2];
+    if (wl && wl + (wr ? wr + 4 : 0) > W) wr = 0;   // a value past its budget (-12°): never overlap
     int xr = W - wr;
-    if (it[0] && wl + (wr ? wr + 4 : 0) > W) wr = 0;   // left and right collide: the left one wins
-    // The middle one is centred in the space between, and left out when it does not fit.
+    // The middle one is centred in the space between.
     int gl = wl ? wl + 4 : 0, gr = wr ? xr - 4 : W;
-    if (wm > gr - gl) wm = 0;
+    if (wm > gr - gl) wm = 0;   // never over a neighbour (a value wider than its widest content)
     // +1 for the badge: widths are advances, so its ink would sit 1 px left of centre
     int xs[3] = { 0, gl + (gr - gl - wm) / 2 + (bi == 1 ? 1 : 0), xr }, ws[3] = { wl, wm, wr };
     if (s_row_short[r]) {   // a short row: what fits, side by side, centred
@@ -435,7 +650,7 @@ void row_draw(Layer *layer, GContext *ctx, int r) {
         for (int j = 0; j < 3; j++) if (ws[j]) { xs[j] = x; x += ws[j] + 4; }
     }
     if (bi >= 0 && ws[bi] > 0) badge_draw(ctx, lb, xs[bi], ws[bi]);   // first: it paints the background beside itself
-    for (int j = 0; j < 3; j++) if (j != bi && it[j] && ws[j] > 0) item_draw(ctx, lb, it[j], xs[j]);
+    for (int j = 0; j < 3; j++) if (j != bi && it[j] && ws[j] > 0) item_draw_f(ctx, lb, it[j], xs[j], form[j]);
 }
 // The notifications row: the bell and the count, then the newest one's app (accent) and title,
 // cut at the row's end. Nothing until the phone has said how many there are; "--" when it may
