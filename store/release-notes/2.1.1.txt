@@ -1,0 +1,1 @@
+- Pebble Round 2: text that runs out of room is cut along the round edge, never by a straight line: the seconds beside the large time show in full, and scrolling texts slide out to the edge
