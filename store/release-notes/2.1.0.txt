@@ -1,0 +1,3 @@
+- New: Pebble Round 2. The face follows the round screen: rows inset from the circle, and nine rows by default, with the day alone in the short top row and the battery in the short bottom one. Turn off "Extra row" in the settings for eight rows
+- On the Round 2 the face fits itself to the watch: it has no heart rate sensor, so heart rate items show another health item there, and long day and month names show short in the short rows
+- The settings preview shows the round face on a Round 2
