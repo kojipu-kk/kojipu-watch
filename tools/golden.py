@@ -295,14 +295,18 @@ async def capture_set(sa, tree, out, only, states):
             await b.close()
 
 
-def capture(rev, plat, out, only=None, states=True):
-    """One version's set on one model into out."""
+def capture(rev, plat, out, only=None, states=True, snap=None):
+    """One version's set on one model into out. snap: a copy of the version taken earlier (ab takes
+    the working tree once, at its start, so edits made during a run never reach it)."""
     sa = store_assets(plat)
     os.makedirs(sa.FRAMES, exist_ok=True)
     os.makedirs(out, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
     tree = os.path.join(GOLDEN, 'src-%s-%s-%s' % (slug(rev or 'tree'), plat, stamp))
-    copy_version(rev, tree)
+    if snap:
+        shutil.copytree(snap, tree)
+    else:
+        copy_version(rev, tree)
     log('%s on %s: building the fixture build in %s' % (rev or 'the working tree', plat, os.path.relpath(tree, REPO)))
     build_install(tree, plat, 7)
     sa.emulator()   # exactly one running for this model
@@ -369,9 +373,15 @@ def main():
     if args.cmd == 'ab':
         run = os.path.join(GOLDEN, time.strftime('%Y%m%d-%H%M%S'))
         base_rev = subprocess.run(['git', 'rev-parse', '--short', args.base], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
-        for plat in plats(args.plat):
-            capture(base_rev, plat, os.path.join(run, 'base'), only)
-            capture(None, plat, os.path.join(run, 'tree'), only)
+        snap = os.path.join(GOLDEN, 'snap-tree-%s' % os.path.basename(run))
+        copy_version(None, snap)   # the working tree as it is now, for every model
+        log('the working tree copied to %s: later edits are not in this run' % os.path.relpath(snap, REPO))
+        try:
+            for plat in plats(args.plat):
+                capture(base_rev, plat, os.path.join(run, 'base'), only)
+                capture(None, plat, os.path.join(run, 'tree'), only, snap=snap)
+        finally:
+            shutil.rmtree(snap, ignore_errors=True)
         ok = compare(os.path.join(run, 'base'), os.path.join(run, 'tree'), os.path.join(run, 'diff'))
         log('OK identical to %s' % base_rev if ok else 'FAIL the working tree draws differently from %s' % base_rev)
         sys.exit(0 if ok else 1)

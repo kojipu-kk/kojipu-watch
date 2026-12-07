@@ -39,7 +39,9 @@ static int isqrt(int n) {
 }
 int rnd_half(int y) {
     int d = y < RND_C ? RND_C - y : y - RND_C;
-    return d >= RND_R ? 0 : isqrt(RND_R * RND_R - d * d);
+    if (d >= RND_R) return 0;
+    int h = isqrt(RND_R * RND_R - d * d);
+    return h < RND_R ? h : RND_R - 1;   // the widest row alone would stick out 1 px (a line there did)
 }
 int s_cal_l = 0, s_cal_oy = 0, s_cal_y0 = 0, s_cal_y1 = 0;
 void row_box(int y0, int y1, int *x, int *w) {
