@@ -2,13 +2,14 @@
 
 [English](README.md) | **日本語**
 
-**Pebble Time 2** 向けのワールドタイム・ウォッチフェイスです。
+**Pebble Time 2** と **Pebble Round 2** 向けのワールドタイム・ウォッチフェイスです。
 
 <p align="center"><img src="store/banner-emery.png" alt="Kojipu Watch" width="720"></p>
 
 <table align="center"><tr>
 <td align="center"><img src="store/emery-glance.gif" width="200" alt="手首を振ると: グランス"><br><sub>手首を振ると: グランス</sub></td>
 <td align="center"><img src="store/emery-faces.gif" width="200" alt="1 つのウォッチフェイスで 10 の文字盤"><br><sub>1 つのウォッチフェイスで 10 の文字盤</sub></td>
+<td align="center"><img src="store/gabbro-glance.gif" width="200" alt="Pebble Round 2 では"><br><sub>Pebble Round 2 では</sub></td>
 </tr></table>
 
 > **バージョン 2.0** が最初の公開リリースです。1.x は開発者の個人用ビルドで、公開されていません。
@@ -119,7 +120,7 @@ Kojipu Watch は、もともと個人用に作られたウォッチフェイス�
 
 ## 対応機種
 
-Pebble Time 2(`emery`、200×228、64 色)
+Pebble Time 2(`emery`、200×228、64 色)と Pebble Round 2(`gabbro`、260×260 の丸型、64 色、心拍センサーなし: 標準で 9 行)
 
 ## ビルド
 
@@ -127,7 +128,7 @@ Pebble Time 2(`emery`、200×228、64 色)
 
 ```sh
 pebble build
-pebble install --emulator emery
+pebble install --emulator emery     # 丸型は gabbro
 ```
 
 スマートフォン側のテスト: `node test/settings.test.js`(`colors` と `tz` も同様)。

@@ -37,6 +37,7 @@ LOGF = os.path.join(FRAMES, 'watch.log')
 # the active preset's own face, on disk while a capture runs: a killed run is restored from it next time
 ORIGINAL = os.path.join(REPO, 'temp', 'store-original-preset.json')
 UNDO_FAILED = []   # emulator changes the capture could not undo
+SEEN = set()   # the screens captured in this run: a round save must show none of them (no stale face)
 BANNER = 0   # the face on the banner: Everyday, black and red
 
 # The Glance GIF: the watch at 22:14 in Tokyo, so the made-up meeting (dev.h TT_DEV_STATE 8) is
@@ -177,7 +178,7 @@ async def save_delivered(pg, what, preset, local_wx=True):
             now = mon.grab(os.path.join(FRAMES, 'grab.ppm')).tobytes()
             still = still + 1 if now == last else 0
             last = now
-            if st.startswith('Saved') and now != was and still >= 6 and n >= 20:   # 10 s for the weather, 3 s still
+            if st.startswith('Saved') and now != was and now not in SEEN and still >= 6 and n >= 20:   # 10 s for the weather, 3 s still
                 mon.close()
                 log('%s: delivered (seen on the screen; the round emulator dropped the log lines)' % what)
                 return before
@@ -369,6 +370,7 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
                     finally:
                         mon.close()
                     im.save(fp)
+                    SEEN.add(im.tobytes())
                     no_failed_send(since, name)
                     frames.append(im)
                     log('captured %d/%d: %s' % (i + 1, len(faces), name))

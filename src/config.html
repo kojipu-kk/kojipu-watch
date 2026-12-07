@@ -492,7 +492,6 @@
       layoutNoMain: 'The face has no Main Clock. Tap a row and set Shows to "Main Clock, large" or "Main Clock, small". Saving waits until then.',
       layoutTwice: function (x) { return '"' + x + '" can be on the face only once.'; },
       layoutSplit: 'The large Main Clock needs two rows next to each other.',
-      layoutRoundEdge: 'On a round watch the large Main Clock does not fit in the top or bottom row.',
       layoutTooMany: 'Too many rows of one kind: up to 7 time rows, 4 place weather rows and 7 slot rows.', 
       items: { TT: 'Main Clock, large', M: 'Main Clock, small', L: 'Weather here', Z: 'City time',
                W: 'City weather', K: 'Next meeting', N: 'Notifications', X: 'Text', H: 'Slot row', E: 'Empty' },
@@ -653,7 +652,6 @@
       layoutNoMain: 'メイン時計がありません。行をタップして「表示」を「メイン時計（大）」か「メイン時計（小）」にしてください。それまで保存できません。',
       layoutTwice: function (x) { return '「' + x + '」は 1 つだけ置けます。'; },
       layoutSplit: '大きなメイン時計には隣り合う 2 行が必要です。',
-      layoutRoundEdge: '丸い時計では、大きなメイン時計は一番上と一番下の行に入りません。',
       layoutTooMany: '同じ種類の行が多すぎます（時刻の行 7、場所の天気 4、スロット行 7 まで）。', 
       items: { TT: 'メイン時計（大）', M: 'メイン時計（小）', L: '現在地の天気', Z: '都市の時刻',
                W: '都市の天気', K: '次の予定', N: '通知', X: 'テキスト', H: 'スロット行', E: '空き' },
@@ -943,7 +941,7 @@
   function layoutOK(l) { return !layoutProblem(l); }
   // Why a layout can't be saved, in words for the person (empty when it is fine).
   function layoutProblem(l) {
-    if (l.length !== 8 && !(l.length === 9 && watch().maxSlots === 9)) return t('layoutTooMany');
+    if (l.length !== 8 && l.length !== 9) return t('layoutTooMany');   // 9: the round watch's extra row (8 of them elsewhere)
     function n(c) { return l.split(c).length - 1; }
     var twice = 'LK'.split('').filter(function (c) { return n(c) > 1; })[0];
     if (twice) return t('layoutTwice')(t('items')[twice]);
@@ -951,7 +949,6 @@
     if (rowCount(l) > MAX_ROWS || n('Z') > 7 || n('W') > 4) return t('layoutTooMany');
     if (n('M') === 0 && n('T') === 0) return t('layoutNoMain');
     if (n('M') === 0 && !(n('T') === 2 && l.indexOf('TT') >= 0)) return t('layoutSplit');
-    if (watch().round && (l[0] === 'T' || l[l.length - 1] === 'T')) return t('layoutRoundEdge');
     return '';
   }
 
@@ -1119,6 +1116,7 @@
         var id = freeCompact(pre), trial = row.slice(); trial[pos] = id;
         if (id && (fits(trial, r) || fitsAsBatteryIcon(trial, r))) list.push(['+' + pre, t(pre === 'zone' ? 'compactTime' : 'compactPlace') + '…']);
       });
+      if (!list.some(function (o) { return o[0] === cur; })) list.unshift([cur, itemLabel(cur)]);   // kept from another watch (heart rate on a round one): still listed
       fillGrouped(sel, list);
       sel.value = cur;
       sel.onchange = function () {
@@ -1351,7 +1349,7 @@
   var sheetRebuild = null, sheetErr = null;   // the open row sheet: rebuild it, show an error in it
   var modalRebuild = null;   // an open complication sheet over the row sheet: redrawn after an edit too
   var WIDE_SET = ['TT', 'M', 'L', 'Z', 'W', 'K', 'N', 'X'];   // complications with their own settings
-  function afterEdit() { if (watch().round) s.slotRows = shortNames(s.layout, s.slotRows || []); renderSlots(); if (sheetRebuild) sheetRebuild(); if (modalRebuild) modalRebuild(); markDirty(); glanceState(); }
+  function afterEdit() { renderSlots(); if (sheetRebuild) sheetRebuild(); if (modalRebuild) modalRebuild(); markDirty(); glanceState(); }
   var heldGroups = [];   // the groups an open complication sheet shows
   function park() {
     ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-refresh-health', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
@@ -2012,7 +2010,14 @@
     face.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + k + ')';
   }
   window.addEventListener('resize', function () { if (s) fitPreview(); });
+  // The preview shows the face as this watch will (fitToWatch); the draft itself, and so the
+  // saved preset, stays as it was made: the same preset on another watch keeps everything.
   function renderPreview() {
+    var keep = s;
+    s = fitToWatch(copy(s));
+    try { drawPreview(); } finally { s = keep; }
+  }
+  function drawPreview() {
     var face = $('face'), l = s.layout, p = prefs();
     fitPreview();
     var g = geometry(l), lines = g.lines, n = l.length, html = '';
@@ -2881,7 +2886,7 @@
         return Object.prototype.toString.call(r) === '[object Array]' && r.indexOf('') >= 0 ? r.filter(function (x) { return x !== ''; }) : r;
       });
     }
-    return fitToWatch(n);
+    return n;
   }
 
   // ---- everything ---------------------------------------------------------------

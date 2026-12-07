@@ -2,13 +2,14 @@
 
 **English** | [日本語](README.ja.md)
 
-A world-time watchface for the **Pebble Time 2**.
+A world-time watchface for the **Pebble Time 2** and the **Pebble Round 2**.
 
 <p align="center"><img src="store/banner-emery.png" alt="Kojipu Watch" width="720"></p>
 
 <table align="center"><tr>
 <td align="center"><img src="store/emery-glance.gif" width="200" alt="A wrist shake: a Glance"><br><sub>A wrist shake: a Glance</sub></td>
 <td align="center"><img src="store/emery-faces.gif" width="200" alt="Ten faces, one watchface"><br><sub>Ten faces, one watchface</sub></td>
+<td align="center"><img src="store/gabbro-glance.gif" width="200" alt="On the Pebble Round 2"><br><sub>On the Pebble Round 2</sub></td>
 </tr></table>
 
 > **Version 2.0** is the first public release. The 1.x versions were the developer's private
@@ -125,7 +126,7 @@ made by `python3 tools/fontc.py map` (with Pillow installed).
 
 ## Platforms
 
-Pebble Time 2 (`emery`, 200×228, 64 colours).
+Pebble Time 2 (`emery`, 200×228, 64 colours) and Pebble Round 2 (`gabbro`, 260×260 round, 64 colours, no heart rate sensor: 9 rows by default).
 
 ## Building
 
@@ -133,7 +134,7 @@ You need the [Pebble SDK](https://developer.repebble.com/) 4.x.
 
 ```sh
 pebble build
-pebble install --emulator emery
+pebble install --emulator emery     # or gabbro, the round one
 ```
 
 Tests for the phone side: `node test/settings.test.js` (also `colors` and `tz`).

@@ -26,7 +26,7 @@ The phone sends only what has changed, and the face redraws only what changes. Q
 MADE BY HAND
 Every letter and icon was drawn pixel by pixel for this face. Settings in English and Japanese.
 
-Free and open source. No account, ads or tracking. Your location goes only to Open-Meteo, for the weather.
+Free and open source. No account, ads or tracking. Your location goes only to Open-Meteo, for the weather; the settings page's map loads OpenStreetMap tiles.
 Weather: Open-Meteo.com (CC BY 4.0). Air quality: Copernicus CAMS.
 
 Designed and made in Japan by KOJIPU.
