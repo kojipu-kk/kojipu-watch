@@ -1,7 +1,7 @@
-A completely customisable watchface for the Pebble Time 2. Choose every row, item and colour, with a live preview.
+A completely customisable watchface for the Pebble Time 2 and the Pebble Round 2. Choose every row, item and colour, with a live preview.
 
 YOUR LAYOUT
-- Eight rows in any order, with a large or small clock
+- Eight rows in any order (nine on the round watch), with a large or small clock
 - Up to 7 world-time rows and 4 city-weather rows
 - Rows of 1 to 3 items, from 47 kinds of information
 - 10 presets, export and import
@@ -9,13 +9,13 @@ YOUR LAYOUT
 WHAT IT CAN SHOW
 - World time for your cities, with weather, day and night, AM/PM or +1/-1 day
 - Weather where you are, high and low, rain chance and rain warning, air quality, sunrise and sunset
-- Heart rate, steps and goal, distance, calories, active time, sleep and deep sleep
+- Heart rate (Time 2), steps and goal, distance, calories, active time, sleep and deep sleep
 - Next meeting with a heads-up buzz, latest notification (Android)
 - Date formats, week number, countdown, battery, status icons
 - A badge with your own icon and text, and a line of your own text
 
 SHAKE FOR A GLANCE
-Seconds appear, the heart rate goes live, the battery level and the day's weather details show, and long texts scroll. For 15 seconds to 3 minutes.
+Seconds appear, the heart rate goes live (Time 2), the battery level and the day's weather details show, and long texts scroll. For 15 seconds to 3 minutes.
 
 COLOURS
 8 backgrounds and 35 accents, offered only where they read well, or your own from the watch's 64 colours. The accent can change every hour, with the time of day or with the outside temperature.

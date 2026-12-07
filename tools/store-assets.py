@@ -146,9 +146,14 @@ async def save_delivered(pg, what, preset, local_wx=True):
     if await pg.get_attribute('#presetPick', 'data-preset') != preset:   # by id: two presets can share a name
         raise SystemExit('FAIL %s: another preset is active now, so nothing is saved' % what)
     before = len(log_lines())
+    # The round emulator drops log lines (its link stalls), so there a save also counts as
+    # delivered from the screen: saved on the page, the display changed and then held still.
+    screen = PLAT == 'gabbro'
+    if screen:
+        mon = Monitor(); was = mon.grab(os.path.join(FRAMES, 'grab.ppm')).tobytes(); last, still = None, 0
     await pg.click('#saveBtn')
     face_at = None
-    for _ in range(80):
+    for n in range(80):
         await asyncio.sleep(0.5)
         new = log_lines()[before:]
         # a failed lookup also sends the face (with gaps): a frame needs every lookup to have worked
@@ -165,7 +170,19 @@ async def save_delivered(pg, what, preset, local_wx=True):
         # the face goes out again once its cities' weather is in: wait for that one too
         again = face_at is not None and any('TT: sent BADGE_ICON' in l and 'LAYOUT' in l for l in new[face_at + 1:])
         if again and st.startswith('Saved') and (not local_wx or any('TEMPERATURE' in l for l in new[face_at:])):
+            if screen:
+                mon.close()
             return before
+        if screen:
+            now = mon.grab(os.path.join(FRAMES, 'grab.ppm')).tobytes()
+            still = still + 1 if now == last else 0
+            last = now
+            if st.startswith('Saved') and now != was and still >= 6 and n >= 20:   # 10 s for the weather, 3 s still
+                mon.close()
+                log('%s: delivered (seen on the screen; the round emulator dropped the log lines)' % what)
+                return before
+    if screen:
+        mon.close()
     raise SystemExit('FAIL %s: no saved face with its city%s weather in the watch log within 40 s' % (what, ' and local' if local_wx else ''))
 
 
@@ -425,11 +442,13 @@ def banner(face, path, name, jp):
     k2 = pixel_text(''.join(j[1:]), cjk_font(18), 4, RED) if len(j) > 1 else None
     n1 = pixel_text(w[0], ImageFont.truetype(PIXEL, 19), 3, WHITE)
     n2 = pixel_text(' '.join(w[1:]), ImageFont.truetype(PIXEL, 19), 3, RED) if len(w) > 1 else None
-    n_gap = 15
+    # the round screen is wider (its square's corners are empty): tighter margins and word gap there
+    rnd = PLAT == 'gabbro'
+    n_gap = 10 if rnd else 15
     n_width = n1.width + (n_gap + n2.width if n2 else 0)
     k_gap = max(6, n_width - k1.width - k2.width) if k2 else 0
     block = k1.height + 26 + n1.height
-    x, y = 44, (H - block) // 2
+    x, y = 32 if rnd else 44, (H - block) // 2
     base.alpha_composite(k1, (x, y))
     if k2:
         base.alpha_composite(k2, (x + k1.width + k_gap, y))
@@ -437,7 +456,7 @@ def banner(face, path, name, jp):
     base.alpha_composite(n1, (x, y2))
     if n2:
         base.alpha_composite(n2, (x + n1.width + n_gap, y2))
-    fx, fy = W - SIZE[0] - 44, (H - SIZE[1]) // 2   # the screen alone, no frame
+    fx, fy = W - SIZE[0] - (12 if rnd else 44), (H - SIZE[1]) // 2   # the screen alone, no frame
     if x + max(n_width, k1.width + k_gap + (k2.width if k2 else 0)) > fx - 16:
         raise SystemExit('FAIL the name is too wide for the banner: shorten --name or --jp')
     base.paste(face, (fx, fy))
