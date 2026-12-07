@@ -885,6 +885,22 @@ full.slotRows[5] = ['week', 'year', 'dayNum', 'dayLong', 'monthLong', 'isoDate',
 var fr = S.forModel(full, roundM), frItems = [].concat.apply([], fr.slotRows);
 check('a heart rate row with nothing free left becomes an empty slot, never a duplicate', fr.layout === 'ETTHHHHH' && fr.slotRows.length === 5 &&
   frItems.filter(function (x, i) { return frItems.indexOf(x) !== i; }).length === 0, fr.layout + ' ' + JSON.stringify(fr.slotRows));
+// Long names on the round watch's top and bottom rows: the watch shortens them when they do not
+// fit (slots.c), so the phone sends them as they are, on every model.
+var longEdges = copy(nine); longEdges.slotRows[0] = ['dayLong']; longEdges.slotRows[longEdges.slotRows.length - 1] = ['fullDate', 'monthLong'];
+var leRound = S.forModel(longEdges, roundM), leT2 = S.forModel(longEdges, emeryM);
+check('the round watch gets long names as they are (no short-name swap)', leRound.slotRows[0][0] === 'dayLong' &&
+  JSON.stringify(leRound.slotRows[leRound.slotRows.length - 1]) === '["fullDate","monthLong"]', JSON.stringify(leRound.slotRows));
+check('and the Time 2 too', leT2.slotRows[0][0] === 'dayLong', JSON.stringify(leT2.slotRows));
+// A face saved by 2.1.0 on the round watch (its short names already swapped in) shows unchanged.
+var old210 = copy(nine); old210.slotRows[0] = ['day']; old210.slotRows[old210.slotRows.length - 1] = ['date', 'month'];
+var o210 = S.forModel(old210, roundM).slotRows;   // heart rate still gives way: no sensor
+check('a 2.1.0 round face with short names stays as saved', o210[0][0] === 'day' && JSON.stringify(o210[o210.length - 1]) === '["date","month"]',
+  JSON.stringify(o210));
+// A face saved on one model and shown on the other, and back: the saved face itself never changes.
+var saved = JSON.stringify(longEdges);
+S.forModel(S.forModel(longEdges, roundM), emeryM); S.forModel(longEdges, duoM);
+check('switching models never changes the saved face', JSON.stringify(longEdges) === saved);
 // The phone on a Round 2: the page hears the model, the watch gets the face it can show.
 Pebble.getActiveWatchInfo = function () { return { platform: 'gabbro' }; };
 listeners.ready();
