@@ -428,6 +428,12 @@ void row_draw(Layer *layer, GContext *ctx, int r) {
     if (wm > gr - gl) wm = 0;
     // +1 for the badge: widths are advances, so its ink would sit 1 px left of centre
     int xs[3] = { 0, gl + (gr - gl - wm) / 2 + (bi == 1 ? 1 : 0), xr }, ws[3] = { wl, wm, wr };
+    if (s_row_short[r]) {   // a short row: what fits, side by side, centred
+        int tot = 0;
+        for (int j = 0; j < 3; j++) if (ws[j]) tot += (tot ? 4 : 0) + ws[j];
+        int x = (W - tot) / 2;
+        for (int j = 0; j < 3; j++) if (ws[j]) { xs[j] = x; x += ws[j] + 4; }
+    }
     if (bi >= 0 && ws[bi] > 0) badge_draw(ctx, lb, xs[bi], ws[bi]);   // first: it paints the background beside itself
     for (int j = 0; j < 3; j++) if (j != bi && it[j] && ws[j] > 0) item_draw(ctx, lb, it[j], xs[j]);
 }

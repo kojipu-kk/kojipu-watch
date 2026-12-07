@@ -130,6 +130,13 @@
   .rowpeek .face { position: absolute; left: 0; top: 0; }
   .frame { position: absolute; left: 2px; right: 2px; border: 1px solid var(--fg); border-radius: 8px; }
   .divider { position: absolute; left: 2px; right: 3px; height: 1px; background: var(--fg); }
+  /* The round watch: the screen is a circle; the outline is a ring cut to the rows' band. */
+  .face.round { border-radius: 50%; }
+  /* the round watch's short rows: their items side by side, centred */
+  .face .row.short .slotrow { justify-content: center; gap: 4px; }
+  .face .row.short .slotrow > span { flex: none !important; margin: 0 !important; padding: 0 !important; }
+  .face .row.short .slotrow > span[data-empty] { display: none; }   /* the gap only between items, as on the watch */
+  .ring { position: absolute; left: 2px; top: 2px; width: 256px; height: 256px; box-sizing: border-box; border: 1px solid var(--fg); border-radius: 50%; }
   .face .row { position: absolute; left: 0; right: 0; white-space: nowrap; padding: 0; border: 0; }
   .face .row > span { position: absolute; }
   .face .row span { line-height: 1; }
@@ -426,6 +433,8 @@
     </div>
     <section class="slots">
       <h2 data-t="layout">Layout</h2>
+      <label class="row" id="extraRowRow" hidden><span data-t="extraRow">Extra row (round watch)</span><input type="checkbox" class="toggle" id="optExtraRow"></label>
+      <p class="hint" id="extraRowHint" data-t="extraRowHint" hidden></p>
       <div id="slots"></div>
       <ul class="errors" id="layoutErrors" hidden></ul>
       <p class="hint warn" id="rowsNote" hidden></p>
@@ -483,6 +492,7 @@
       layoutNoMain: 'The face has no Main Clock. Tap a row and set Shows to "Main Clock, large" or "Main Clock, small". Saving waits until then.',
       layoutTwice: function (x) { return '"' + x + '" can be on the face only once.'; },
       layoutSplit: 'The large Main Clock needs two rows next to each other.',
+      layoutRoundEdge: 'On a round watch the large Main Clock does not fit in the top or bottom row.',
       layoutTooMany: 'Too many rows of one kind: up to 7 time rows, 4 place weather rows and 7 slot rows.', 
       items: { TT: 'Main Clock, large', M: 'Main Clock, small', L: 'Weather here', Z: 'City time',
                W: 'City weather', K: 'Next meeting', N: 'Notifications', X: 'Text', H: 'Slot row', E: 'Empty' },
@@ -532,6 +542,7 @@
       rainWarn: 'Rain warning', rainLevels: { 0: 'Off', 40: 'From 40%', 60: 'From 60%', 80: 'From 80%' }, rainBuzz: 'Buzz when a rain warning starts',
       rainHint: "When rain is likely in the next 3 hours, the row lights up with the chance and when it starts. The buzz is three short pulses, once per warning, and never during Do Not Disturb.",
       happyClear: 'Happy face for clear weather',
+      extraRow: 'Extra row', extraRowHint: 'The round watch: the short pieces of the circle above and below the rows become rows too, 9 in all, the top and bottom ones narrow.',
       lowPower: 'Low power mode', lowPowerOpts: function (n) { return n ? 'Below ' + n + '%' : 'Off'; },
       lowPowerHint: 'Below this battery level, and not charging, the face saves power: no seconds and no live heart rate, long text scrolls once, health items update once a minute, and the phone sends updates less often, as at night. A wrist shake still brings the Glance.',
       glanceMore: 'Glance settings', glanceOnlyShown: 'Battery level and live heart rate are offered only when a row on the face shows that item.',
@@ -642,6 +653,7 @@
       layoutNoMain: 'メイン時計がありません。行をタップして「表示」を「メイン時計（大）」か「メイン時計（小）」にしてください。それまで保存できません。',
       layoutTwice: function (x) { return '「' + x + '」は 1 つだけ置けます。'; },
       layoutSplit: '大きなメイン時計には隣り合う 2 行が必要です。',
+      layoutRoundEdge: '丸い時計では、大きなメイン時計は一番上と一番下の行に入りません。',
       layoutTooMany: '同じ種類の行が多すぎます（時刻の行 7、場所の天気 4、スロット行 7 まで）。', 
       items: { TT: 'メイン時計（大）', M: 'メイン時計（小）', L: '現在地の天気', Z: '都市の時刻',
                W: '都市の天気', K: '次の予定', N: '通知', X: 'テキスト', H: 'スロット行', E: '空き' },
@@ -691,6 +703,7 @@
       rainWarn: '雨の警告', rainLevels: { 0: 'オフ', 40: '40% から', 60: '60% から', 80: '80% から' }, rainBuzz: '雨の警告の開始時に振動',
       rainHint: "3時間以内に雨が降りそうなとき、この行が反転し、降水確率と降り始めの時刻を表示します。振動は警告ごとに1回（短く3回）で、おやすみモード中は振動しません。",
       happyClear: '晴れの日はスマイル',
+      extraRow: '追加の行', extraRowHint: '丸型ウォッチ: 行の上下にある円の小さな部分も行になり、全部で 9 行になります（一番上と下は幅が狭い行）。',
       lowPower: '省電力モード', lowPowerOpts: function (n) { return n ? n + '% 未満' : 'オフ'; },
       lowPowerHint: 'バッテリーがこの値を下回り、充電していないときは省電力になります。秒とリアルタイムの心拍数は表示せず、長い文字は 1 回だけスクロールし、健康データは 1 分ごとに更新し、スマートフォンからの更新は夜間と同じく少なくなります。手首を振るとグランスは表示されます。',
       glanceMore: 'グランスの設定', glanceOnlyShown: 'バッテリー残量と心拍数のリアルタイム表示は、その項目をフェイスの行に表示しているときだけ選べます。',
@@ -889,11 +902,48 @@
     });
   }
 
+  // ---- the watch ---------------------------------------------------------------
+  // What the watch can show (the phone tells): the round Round 2 can have a 9th row; it and the
+  // Pebble 2 Duo have no heart rate sensor. Before a phone that says, the Time 2.
+  function watch() { return (info && info.watch) || { round: false, heartRate: true, color: true, maxSlots: 8 }; }
+  var HR_ITEMS = ['heartRate', 'heartRateAvg', 'heartRateRange'];
+  // The face's geometry as the watch draws it (layout.c): each slot's top line, the frame's
+  // band, and each row's box (x, width: the Time 2's 0 and 200; round, the circle's width where
+  // the row is narrowest) and its top and height. Round: 8 rows centred, or 9 with the extra
+  // row (the circle's top and bottom pieces short rows, their text just inside the next line).
+  var RC = 130, RR = 128;
+  function rndHalf(y) { var d = Math.abs(y - RC); return d >= RR ? 0 : Math.floor(Math.sqrt(RR * RR - d * d)); }
+  function geometry(l) {
+    var n = l.length, lines = [], i, g = { round: watch().round, n: n, w: 200, h: 228 };
+    if (!g.round) {
+      var shrink = l.indexOf('T') + 1, y = 2;
+      for (i = 0; i < n; i++) { lines.push(y); y += 28 - (i === shrink ? 1 : 0); }
+      lines.push(y);
+    } else if (n === 9) {
+      lines.push(RC - RR);
+      for (i = 1; i < 9; i++) lines.push(RC - 98 + (i - 1) * 28);
+      lines.push(RC + RR);
+    } else for (i = 0; i <= n; i++) lines.push(RC - 112 + i * 28);
+    if (g.round) { g.w = 260; g.h = 260; }
+    g.lines = lines;
+    g.box = function (i) {   // slot i's row (the big time: both slots)
+      var top = lines[i], bottom = l[i] === 'T' ? lines[i + 2] : lines[i + 1];
+      if (!g.round) return { x: 0, w: 200, top: top, h: bottom - top };
+      if (n === 9 && (i === 0 || i === 8)) {
+        var hf = rndHalf(RC - 121), yy = i === 0 ? lines[1] - 28 : lines[8];
+        return { x: RC - hf - 2, w: 2 * hf + 4, top: yy, h: 28 };
+      }
+      var d = Math.max(Math.abs(top - RC), Math.abs(bottom - RC)) - 3, hh = rndHalf(RC + Math.max(d, 0));
+      return { x: RC - hh - 2, w: 2 * hh + 4, top: top, h: bottom - top };
+    };
+    return g;
+  }
+
   // ---- layout -------------------------------------------------------------------
   function layoutOK(l) { return !layoutProblem(l); }
   // Why a layout can't be saved, in words for the person (empty when it is fine).
   function layoutProblem(l) {
-    if (l.length !== 8) return t('layoutTooMany');
+    if (l.length !== 8 && !(l.length === 9 && watch().maxSlots === 9)) return t('layoutTooMany');
     function n(c) { return l.split(c).length - 1; }
     var twice = 'LK'.split('').filter(function (c) { return n(c) > 1; })[0];
     if (twice) return t('layoutTwice')(t('items')[twice]);
@@ -901,6 +951,7 @@
     if (rowCount(l) > MAX_ROWS || n('Z') > 7 || n('W') > 4) return t('layoutTooMany');
     if (n('M') === 0 && n('T') === 0) return t('layoutNoMain');
     if (n('M') === 0 && !(n('T') === 2 && l.indexOf('TT') >= 0)) return t('layoutSplit');
+    if (watch().round && (l[0] === 'T' || l[l.length - 1] === 'T')) return t('layoutRoundEdge');
     return '';
   }
 
@@ -909,7 +960,7 @@
   // One slot sits on the left; two on the left and right; three on the left, middle, right.
   var MAX_ROWS = 7, ROW_W = 184, GAP = 4;
   var DEFAULT_ROWS = [['day', 'badge', 'date'], ['heartRate', 'status', 'battery'], ['steps', 'distance'], ['sleep', 'calories']];
-  function items() { return info.items || []; }
+  function items() { var hr = watch().heartRate; return (info.items || []).filter(function (x) { return hr || HR_ITEMS.indexOf(x) < 0; }); }
   function rowCount(l) { return l.split('H').length - 1; }
   function lmr(r) { return r.length === 1 ? [r[0], '', ''] : r.length === 2 ? [r[0], '', r[1]] : r; }
   function usedItems(except) {
@@ -969,17 +1020,26 @@
   // The badge takes whatever room is left (its text clips and scrolls), so for fitting it
   // counts as its icon and a little text.
   var BADGE_MIN = 24;
-  function fits(row) {
+  // Slot row i's room: the Time 2's are all ROW_W; the round watch's follow the circle (the
+  // watch's row layer, layout.c apply_layout: its box less 8 on each side).
+  function rowWidth(i) {
+    if (!watch().round || i === undefined || i < 0) return ROW_W;
+    var l = s.layout, k = -1;
+    for (var j = 0; j < l.length; j++) if (l[j] === 'H' && ++k === i) return geometry(l).box(j).w - 16;
+    return ROW_W;
+  }
+  // r: the row's index in s.slotRows (left out: the row itself is found there).
+  function fits(row, r) {
     var w = row.reduce(function (a, x) { return a + (x === 'badge' ? Math.min(itemW(x), BADGE_MIN) : itemW(x)); }, 0) + GAP * (row.length - 1);
-    return w <= ROW_W;
+    return w <= rowWidth(r === undefined ? s.slotRows.indexOf(row) : r);
   }
   // The battery as a number may not fit where its icon does: picking it there switches
   // its style to the icon (the style is only offered once the battery is in a row).
-  function fitsAsBatteryIcon(row) {
+  function fitsAsBatteryIcon(row, r) {
     if (row.indexOf('battery') < 0 || s.battery !== 'number') return false;
     function forget() { delete widths.battery; }
     var keep = s.battery; s.battery = 'icon'; forget();
-    var ok = fits(row);
+    var ok = fits(row, r);
     s.battery = keep; forget();
     return ok;
   }
@@ -1008,7 +1068,7 @@
     while (keep.length < n) {
       var add = free.filter(function (x) {
         var t = keep.length === 1 && n === 3 ? keep.concat([x]) : keep.length === 2 && n === 3 ? [keep[0], x, keep[1]] : keep.concat([x]);
-        return fits(t);
+        return fits(t, s.slotRows.indexOf(r));
       })[0];
       if (!add) return null;
       free.splice(free.indexOf(add), 1);
@@ -1047,17 +1107,17 @@
         var trial = row.slice(), jj = row.indexOf(x);
         if (jj >= 0 && jj !== pos) trial[jj] = cur;   // a swap within the row
         trial[pos] = x;
-        if (x !== cur && !(jj >= 0 && jj !== pos) && !fits(trial) && !fitsAsBatteryIcon(trial)) return;   // a swap within the row keeps the same items: always fine
+        if (x !== cur && !(jj >= 0 && jj !== pos) && !fits(trial, r) && !fitsAsBatteryIcon(trial, r)) return;   // a swap within the row keeps the same items: always fine
         // an item from another row swaps with this one: that row must still fit too
         var other = s.slotRows.filter(function (o) { return o !== row && o.indexOf(x) >= 0; })[0];
-        if (other && x !== cur) { var o2 = other.slice(); o2[o2.indexOf(x)] = cur; if (!fits(o2)) return; }
+        if (other && x !== cur) { var o2 = other.slice(); o2[o2.indexOf(x)] = cur; if (!fits(o2, s.slotRows.indexOf(other))) return; }
         list.push([x, itemLabel(x)]);
       });
       ['zone', 'place'].forEach(function (pre) {
         // place weather, full width and compact, shares the watch's 4 rows
         if (pre === 'place' && s.weatherRows.length + usedItems().filter(function (y) { return /^place\d$/.test(y) && y !== cur; }).length >= 4) return;
         var id = freeCompact(pre), trial = row.slice(); trial[pos] = id;
-        if (id && (fits(trial) || fitsAsBatteryIcon(trial))) list.push(['+' + pre, t(pre === 'zone' ? 'compactTime' : 'compactPlace') + '…']);
+        if (id && (fits(trial, r) || fitsAsBatteryIcon(trial, r))) list.push(['+' + pre, t(pre === 'zone' ? 'compactTime' : 'compactPlace') + '…']);
       });
       fillGrouped(sel, list);
       sel.value = cur;
@@ -1068,7 +1128,7 @@
         askCity(v === '+place', false, function (pl) {
           var id = freeCompact(v.slice(1)), c = compactRef(id), was = s[c.list][c.k], trial = row.slice();
           s[c.list][c.k] = pl; widths = {}; trial[pos] = id;
-          if (!fits(trial) && !fitsAsBatteryIcon(trial)) {   // a wide code: as it was, and why
+          if (!fits(trial, r) && !fitsAsBatteryIcon(trial, r)) {   // a wide code: as it was, and why
             s[c.list][c.k] = was; widths = {};
             if (sheetErr) sheetErr(t('compactNoFit'));
             return;
@@ -1094,7 +1154,7 @@
   var MAX = { H: 7, Z: 7, W: 4 };
   function units() {
     var l = s.layout, out = [], k = { H: 0, Z: 0, W: 0 };
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < l.length; i++) {
       var c = l[i];
       if (c === 'T') { if (i === 0 || l[i - 1] !== 'T') out.push({ s: 'TT', row: null }); continue; }
       out.push({ s: c, row: ROWKEY[c] ? s[ROWKEY[c]][k[c]++] : null });
@@ -1291,7 +1351,7 @@
   var sheetRebuild = null, sheetErr = null;   // the open row sheet: rebuild it, show an error in it
   var modalRebuild = null;   // an open complication sheet over the row sheet: redrawn after an edit too
   var WIDE_SET = ['TT', 'M', 'L', 'Z', 'W', 'K', 'N', 'X'];   // complications with their own settings
-  function afterEdit() { renderSlots(); if (sheetRebuild) sheetRebuild(); if (modalRebuild) modalRebuild(); markDirty(); glanceState(); }
+  function afterEdit() { if (watch().round) s.slotRows = shortNames(s.layout, s.slotRows || []); renderSlots(); if (sheetRebuild) sheetRebuild(); if (modalRebuild) modalRebuild(); markDirty(); glanceState(); }
   var heldGroups = [];   // the groups an open complication sheet shows
   function park() {
     ['grp-face', 'grp-colon', 'grp-status', 'grp-refresh-wx', 'grp-refresh-cal', 'grp-refresh-hr', 'grp-refresh-health', 'grp-icon', 'grp-text', 'grp-date', 'grp-badge', 'grp-cal', 'grp-cityrows', 'grp-countdown', 'grp-steps', 'grp-aqi'].forEach(function (id) { if (heldGroups.indexOf(id) < 0) $('parking').appendChild($(id)); });
@@ -1546,12 +1606,13 @@
       var dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.floor(1.5 * dpr)) / dpr;
       var pn = peek.parentNode, cs = pn ? getComputedStyle(pn) : null;
       var room = pn ? pn.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 12 : 300;   // inside the sheet, less the border
-      while (k > 1 / dpr && 200 * k > room) k -= 1 / dpr;
+      var fw = geometry(s.layout).w;
+      while (k > 1 / dpr && fw * k > room) k -= 1 / dpr;
       var band = rowBand(i), f = $('face').cloneNode(true);
       f.removeAttribute('id');
       f.setAttribute('aria-hidden', 'true');   // a picture of the row: screen readers have the controls below
       f.style.transform = 'translate(0,' + (-band[0] * k) + 'px) scale(' + k + ')';
-      peek.style.width = (200 * k) + 'px';
+      peek.style.width = (fw * k) + 'px';
       peek.style.height = ((band[1] - band[0] + 1) * k) + 'px';
       peek.innerHTML = ''; peek.appendChild(f);
     }
@@ -1850,15 +1911,15 @@
     // A badge at a side gives way (its text clips) so the others keep their full width, as on the watch.
     function side(i) { return row[i] === 'badge' ? ';flex:0 1 auto;min-width:0;clip-path:inset(-20px 0)' + (i ? ';margin-left:4px' : ';margin-right:4px') : ';flex:none'; }
     return '<span class="slotrow" data-row="' + r + '" style="top:0;left:8px;right:8px;height:' + h + 'px;display:flex;align-items:flex-start">' +
-      '<span data-pos="0" style="' + top + side(0) + '">' + itemHTML(row[0]) + '</span>' +
-      '<span style="display:flex;justify-content:center;' + (row[1] === 'badge' ? 'flex:1;min-width:0;padding:0 5px' : row[0] === 'badge' || row[2] === 'badge' ? 'flex:1 0 auto' : 'flex:1;min-width:0') + '"><span data-pos="1" style="' + top + (row[1] === 'badge' ? ';max-width:100%;clip-path:inset(-20px 0);margin-left:1px' : '') + '">' + itemHTML(row[1]) + '</span></span>' +
-      '<span data-pos="2" style="' + top + side(2) + '">' + itemHTML(row[2]) + '</span></span>';
+      '<span data-pos="0"' + (row[0] ? '' : ' data-empty="1"') + ' style="' + top + side(0) + '">' + itemHTML(row[0]) + '</span>' +
+      '<span' + (row[1] ? '' : ' data-empty="1"') + ' style="display:flex;justify-content:center;' + (row[1] === 'badge' ? 'flex:1;min-width:0;padding:0 5px' : row[0] === 'badge' || row[2] === 'badge' ? 'flex:1 0 auto' : 'flex:1;min-width:0') + '"><span data-pos="1" style="' + top + (row[1] === 'badge' ? ';max-width:100%;clip-path:inset(-20px 0);margin-left:1px' : '') + '">' + itemHTML(row[1]) + '</span></span>' +
+      '<span data-pos="2"' + (row[2] ? '' : ' data-empty="1"') + ' style="' + top + side(2) + '">' + itemHTML(row[2]) + '</span></span>';
   }
   function fitSlotRows() {
     var crowded = [];
     Array.prototype.forEach.call($('face').querySelectorAll('.slotrow'), function (rowEl) {
       var p = [0, 1, 2].map(function (i) { return rowEl.querySelector('[data-pos="' + i + '"]'); });
-      var w = p.map(function (x) { return x.offsetWidth; }), W = 184, cut = false;
+      var w = p.map(function (x) { return x.offsetWidth; }), W = rowEl.parentNode.offsetWidth - 16, cut = false;
       if (w[0] && w[2] && w[0] + w[2] + 4 > W) { p[2].style.visibility = 'hidden'; w[2] = 0; cut = true; }
       var badge = p[1].querySelector('.badge');   // the badge clips instead (and scrolls on the watch)
       if (!badge && w[1] && w[1] > W - (w[0] ? w[0] + 4 : 0) - (w[2] ? w[2] + 4 : 0)) { p[1].style.visibility = 'hidden'; cut = true; }
@@ -1895,7 +1956,7 @@
         var big = hm(21, 34, p).replace(/^ /, ''), tw = monoW(48, big), x0 = 8;
         if (s.timeAlign === 'center' && (p.h12 || s.seconds === 'off')) {
           var hasSlot = p.h12 || s.seconds !== 'off' || s.clockStatus;
-          x0 = Math.floor((200 - (tw + (hasSlot ? 4 + monoW(24, ':00') : 0))) / 2);
+          x0 = Math.floor((geometry(s.layout).box(s.layout.indexOf('T')).w - (tw + (hasSlot ? 4 + monoW(24, ':00') : 0))) / 2);
         }
         var slotX = x0 + tw + 4;
         var bigTop = topFor(48, h), smTop = bigTop + FB[48][0] + FB[48][1] - FB[24][0] - FB[24][1];
@@ -1937,8 +1998,13 @@
   function fitPreview() {
     var dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.floor(1.5 * dpr)) / dpr;
     var face = $('face');
-    $('screen').style.width = (200 * k) + 'px';
-    $('screen').style.height = (228 * k) + 'px';
+    var g = geometry(s.layout), box = $('screen').parentNode, cs = getComputedStyle(box);
+    var room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 12;   // less the border
+    while (k > 1 / dpr && g.w * k > room) k -= 1 / dpr;   // the round face is wider: smaller on a narrow phone
+    $('screen').style.width = (g.w * k) + 'px';
+    $('screen').style.height = (g.h * k) + 'px';
+    face.style.width = g.w + 'px'; face.style.height = g.h + 'px';
+    face.classList.toggle('round', g.round);
     face.style.transform = 'scale(' + k + ')';
     // and starts on a whole device pixel, wherever the page puts it
     var rect = face.getBoundingClientRect();
@@ -1949,20 +2015,27 @@
   function renderPreview() {
     var face = $('face'), l = s.layout, p = prefs();
     fitPreview();
-    // The watch's lines: pitch 28 from y 2, the slot after the big time 1 px shorter.
-    var shrink = l.indexOf('T') + 1, lines = [], y = 2;
-    for (var i = 0; i < 8; i++) { lines.push(y); y += 28 - (i === shrink ? 1 : 0); }
-    lines.push(y);
-    var html = '<div class="frame" style="top:' + lines[0] + 'px;height:' + (lines[8] - lines[0] + 1) + 'px"></div>';
-    for (i = 0; i < 8; i++) {
+    var g = geometry(l), lines = g.lines, n = l.length, html = '';
+    if (!g.round) html = '<div class="frame" style="top:' + lines[0] + 'px;height:' + (lines[n] - lines[0] + 1) + 'px"></div>';
+    else if (n === 9) html = '<div class="ring"></div>';
+    else html = '<div class="ring" style="clip-path:inset(' + (lines[0] - 2) + 'px 0 ' + (258 - lines[n] - 1) + 'px 0)"></div>';
+    // a line across the outline (round: as wide as the circle there)
+    function divider(y) {
+      if (!g.round) return '<div class="divider" style="top:' + y + 'px"></div>';
+      var hf = rndHalf(y);
+      return hf ? '<div class="divider" style="top:' + y + 'px;left:' + (RC - hf) + 'px;right:auto;width:' + (2 * hf) + 'px"></div>' : '';
+    }
+    if (g.round && n === 8) html += divider(lines[0]) + divider(lines[8]);
+    for (var i = 0; i < n; i++) {
       if (i > 0 && l[i] === 'T' && l[i - 1] === 'T') continue;
-      var top = lines[i], bottom = l[i] === 'T' ? lines[i + 2] : lines[i + 1];
-      if (i > 0) html += '<div class="divider" style="top:' + top + 'px"></div>';
+      var b = g.box(i);
+      if (i > 0) html += divider(lines[i]);
       // Measured against the emulator: every row draws 1 px below the shared rule except the
       // calendar row.
       var nudge = l[i] === 'K' ? 0 : 1;
       var k = (l[i] === 'Z' || l[i] === 'W') ? l.slice(0, i).split(l[i]).length - 1 : rowCount(l.slice(0, i));
-      html += '<div class="row" style="top:' + (top + nudge) + 'px;height:' + (bottom - top) + 'px">' + rowHTML(l[i], p, bottom - top, k) + '</div>';
+      var short = g.round && n === 9 && (i === 0 || i === 8);
+      html += '<div class="row' + (short ? ' short' : '') + '" style="top:' + (b.top + nudge) + 'px;height:' + b.h + 'px;left:' + b.x + 'px;right:auto;width:' + b.w + 'px">' + rowHTML(l[i], p, b.h, k) + '</div>';
     }
     face.innerHTML = html;
     fitSlotRows();
@@ -1971,9 +2044,7 @@
   var rowPeek = null;
   // The rows' lines on the face (as renderPreview draws them): the top and bottom of the row at slot i.
   function rowBand(i) {
-    var l = s.layout, shrink = l.indexOf('T') + 1, lines = [], y = 2;
-    for (var j = 0; j < 8; j++) { lines.push(y); y += 28 - (j === shrink ? 1 : 0); }
-    lines.push(y);
+    var l = s.layout, lines = geometry(l).lines;
     return [lines[i], l[i] === 'T' ? lines[i + 2] : lines[i + 1]];
   }
 
@@ -2393,6 +2464,8 @@
     info.meetingLeads.forEach(function (n) { var o = el('option', '', t('meetLeads')(n)); o.value = n; ml.appendChild(o); });
     ml.value = typeof s.meetingLead === 'number' ? s.meetingLead : info.optionDefaults.meetingLead;
     $('optLeadZero').checked = s.leadingZero;
+    $('extraRowRow').hidden = $('extraRowHint').hidden = watch().maxSlots < 9;
+    $('optExtraRow').checked = s.layout.length === 9;
     var lp = $('optLowPower'); lp.innerHTML = '';
     info.choices.lowPower.forEach(function (v) { var o = el('option', '', t('lowPowerOpts')(v)); o.value = v; lp.appendChild(o); });
     lp.value = s.lowPower === undefined ? info.optionDefaults.lowPower : s.lowPower;
@@ -2435,7 +2508,7 @@
     var shown = usedItems();
     // only offered where they can work: the item in a row, the minute buzz with the large clock's Glance seconds
     $('gBatteryRow').hidden = shown.indexOf('battery') < 0;
-    $('gHeartRow').hidden = shown.indexOf('heartRate') < 0;
+    $('gHeartRow').hidden = shown.indexOf('heartRate') < 0 || !watch().heartRate;
     $('tickBuzzRow').hidden = s.seconds !== 'glance' || s.layout.indexOf('T') < 0 || s.glance.minutes < 1;
     ['optGBattery', 'optGHeart', 'optTickBuzz'].forEach(function (id) { $(id).disabled = !on; });
     $('glanceMoreRow').hidden = !on;
@@ -2455,6 +2528,24 @@
   // the highlight and the buzz (with buzzes on) this long before a meeting
   $('optMeetLead').onchange = function () { s.meetingLead = +this.value; markDirty(); };
   $('optLeadZero').onchange = function () { s.leadingZero = this.checked; markDirty(); };
+  // The extra row: an empty 9th row at the bottom; off, the last row that is not the Main Clock goes.
+  $('optExtraRow').onchange = function () {
+    var u = units();
+    if (this.checked && s.layout.length === 8 && rowCount(s.layout) < MAX_ROWS) {   // the battery goes in it, moved from its row
+      u.forEach(function (x) {
+        if (x.s === 'H' && x.row && x.row.length > 1 && x.row.indexOf('battery') >= 0) x.row = x.row.filter(function (q) { return q !== 'battery'; });
+      });
+      // the battery, unless it is already alone in a row: then something the face does not show yet
+      var used = [].concat.apply([], u.map(function (x) { return x.s === 'H' && x.row ? x.row : []; })).concat(s.clockItem ? [s.clockItem] : []);
+      var f = used.indexOf('battery') < 0 ? 'battery' : freeItem(used);
+      u.push(f ? { s: 'H', row: [f] } : { s: 'E', row: null });
+    } else if (this.checked && s.layout.length === 8) u.push({ s: 'E', row: null });
+    else if (!this.checked && s.layout.length === 9) {
+      for (var i = u.length - 1; i >= 0; i--) if (u[i].s !== 'TT' && u[i].s !== 'M') { u.splice(i, 1); break; }
+    }
+    fromUnits(u);   // the big Main Clock's unit is 'TT': both its letters
+    afterEdit();
+  };
   $('optLowPower').onchange = function () { s.lowPower = +this.value; markDirty(); };
   $('optColonAcc').onchange = function () { s.colonAccent = this.checked; markDirty(); };
   $('optClockStatus').onchange = function () { s.clockStatus = this.checked; markDirty(); };
@@ -2674,6 +2765,73 @@
   }
 
   // Settings from before these options, or pasted without them, get the defaults.
+  // The face as this watch shows it (settings.js forModel): a 9th row past its room goes (the
+  // last row that is not the Main Clock), and on a watch without the sensor a heart rate item
+  // takes the first free health item. A save keeps it that way.
+  var NO_HR_ITEMS = ['steps', 'activeTime', 'calories', 'distance', 'sleep', 'deepSleep', 'stepsTypical'];
+  // The big Main Clock is wider than the round watch's top and bottom rows: it swaps with its neighbour.
+  function clockInward(l) {
+    if (l.slice(0, 2) === 'TT') return l[2] + 'TT' + l.slice(3);
+    if (l.slice(-2) === 'TT') return l.slice(0, -3) + 'TT' + l[l.length - 3];
+    return l;
+  }
+  // The round watch's short rows (the first and last of 9) show a long name short, as settings.js does.
+  var SHORT_NAMES = { dayLong: 'day', monthLong: 'month', fullDate: 'date' };
+  function shortNames(l, rows) {
+    if (l.length !== 9) return rows;
+    rows = rows.map(function (r) { return r.slice(); });
+    var all = [].concat.apply([], rows);
+    [0, 8].forEach(function (i) {
+      if (l[i] !== 'H') return;
+      var r = rows[l.slice(0, i).split('H').length - 1];
+      if (!r) return;
+      for (var j = 0; j < r.length; j++) if (SHORT_NAMES[r[j]] && all.indexOf(SHORT_NAMES[r[j]]) < 0) { all.push(SHORT_NAMES[r[j]]); r[j] = SHORT_NAMES[r[j]]; }
+    });
+    return rows;
+  }
+  // Standalone items for a row that needs one (settings.js FREE_ITEMS): the first not shown yet.
+  var FREE_ITEMS = ['battery', 'status', 'date', 'day', 'month', 'week', 'year', 'dayNum', 'dayLong', 'monthLong',
+                    'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];
+  function freeItem(used) { return FREE_ITEMS.filter(function (x) { return used.indexOf(x) < 0; })[0] || null; }
+  function fitToWatch(n) {
+    var m = watch(), l = String(n.layout || '');
+    if (l.length > m.maxSlots) {
+      var i = l.length - 1;
+      while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+      var c = l[i], k = l.slice(0, i).split(c).length - 1;
+      if (c === 'Z') n.timeRows.splice(k, 1);
+      if (c === 'W') n.weatherRows.splice(k, 1);
+      if (c === 'H') n.slotRows.splice(k, 1);
+      n.layout = l.slice(0, i) + l.slice(i + 1);
+    }
+    if (m.round) n.layout = clockInward(n.layout);
+    if (m.round) n.slotRows = shortNames(n.layout, n.slotRows || []);
+    if (!m.heartRate) {
+      var used = [].concat.apply([], n.slotRows || []).concat(n.clockItem ? [n.clockItem] : []);
+      var swap = function (x) {
+        if (HR_ITEMS.indexOf(x) < 0) return x;
+        var y = NO_HR_ITEMS.filter(function (q) { return used.indexOf(q) < 0; })[0];
+        if (y) used.push(y);
+        return y || null;
+      };
+      n.slotRows = (n.slotRows || []).map(function (r) {   // an emptied row: something the face does not show yet
+        var q = r.map(swap).filter(Boolean);
+        if (q.length) return q;
+        var f = freeItem(used);
+        if (f) used.push(f);
+        return f ? [f] : null;
+      });
+      for (var k = n.slotRows.length - 1; k >= 0; k--) {   // none left: the row's slot stays empty
+        if (n.slotRows[k]) continue;
+        var at = -1;
+        for (var j = 0, h = -1; j < n.layout.length; j++) if (n.layout[j] === 'H' && ++h === k) at = j;
+        n.layout = n.layout.slice(0, at) + 'E' + n.layout.slice(at + 1);
+        n.slotRows.splice(k, 1);
+      }
+      if (n.clockItem) n.clockItem = swap(n.clockItem) || '';
+    }
+    return n;
+  }
   function withOptions(n) {
     var d = (info && info.optionDefaults) || {};
     n.units = Object.assign({}, d.units, n.units);
@@ -2723,7 +2881,7 @@
         return Object.prototype.toString.call(r) === '[object Array]' && r.indexOf('') >= 0 ? r.filter(function (x) { return x !== ''; }) : r;
       });
     }
-    return n;
+    return fitToWatch(n);
   }
 
   // ---- everything ---------------------------------------------------------------

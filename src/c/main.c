@@ -93,7 +93,7 @@ static void load_persist(void) {
     if (persist_exists(PK_HR_PERIOD)) s_hr_period = persist_read_int(PK_HR_PERIOD);
     if (persist_exists(PK_MEET_LEAD)) s_meet_lead = persist_read_int(PK_MEET_LEAD);
 #if defined(PBL_HEALTH)
-    if (s_hr_period > 0) health_service_set_heart_rate_sample_period(s_hr_period);
+    if (HAS_HR && s_hr_period > 0) health_service_set_heart_rate_sample_period(s_hr_period);
 #endif
     if (persist_exists(PK_NXT_S)) s_nxt_s = persist_read_int(PK_NXT_S);
     if (persist_exists(PK_NXT_E)) s_nxt_e = persist_read_int(PK_NXT_E);
@@ -151,7 +151,7 @@ static void deinit(void) {
     if (s_hr_live_timer) { app_timer_cancel(s_hr_live_timer); s_hr_live_timer = NULL; }
 #if defined(PBL_HEALTH)
     // Documented: an uncancelled request outlives the app for a while. Always cancel.
-    health_service_set_heart_rate_sample_period(0);
+    if (HAS_HR) health_service_set_heart_rate_sample_period(0);
     health_service_events_unsubscribe();
 #endif
     tick_timer_service_unsubscribe();

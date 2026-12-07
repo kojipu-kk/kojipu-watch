@@ -154,7 +154,7 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
     const char *lv;
     if ((tp = dict_find(iter, MESSAGE_KEY_LAYOUT)) && tp->type == TUPLE_CSTRING &&
-        tp->length == SLOTS + 1 && (lv = (const char *)tp->value) && lv[SLOTS] == '\0' && layout_ok(lv) &&
+        (tp->length == 9 || tp->length == SLOTS + 1) && (lv = (const char *)tp->value) && lv[tp->length - 1] == '\0' && layout_ok(lv) &&
         pset_str(PK_LAYOUT, s_layout, sizeof(s_layout), lv) && s_time_layer)
         apply_layout();
     health_timer_set();   // after the rows and the layout: the health items on the face now
@@ -181,7 +181,7 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
         if ((tp = dict_find(iter, MESSAGE_KEY_HR_PERIOD)) && tp->value->int32 >= 0 && tp->value->int32 <= 600 &&   // 0 (the watch's own) to 10 min
             pset_int(PK_HR_PERIOD, &s_hr_period, (int)tp->value->int32)) {
 #if defined(PBL_HEALTH)
-            if (!s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
+            if (HAS_HR && !s_hr_live) health_service_set_heart_rate_sample_period(s_hr_period);
 #endif
         }
         if ((tp = dict_find(iter, MESSAGE_KEY_TEXT)) && tp->type == TUPLE_CSTRING &&

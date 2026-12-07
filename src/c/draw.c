@@ -45,7 +45,19 @@ char s_tmr_t[40] =  "";
 static char   s_ct_text[40] = "";          // title text shown in the sub-layer
 // A row's whole inside filled (rows 1..h-1: row 0 is its top line). In the first or last slot
 // (edge 1, 2) the touching corners are rounded to stay inside the frame.
-static void row_fill(GContext *ctx, int y, int w, int h, int edge, GColor c) {
+// Round: the inside of the outline on those rows, line by line (oy: the layer's top on screen).
+static void row_fill(GContext *ctx, int oy, int y, int w, int h, int edge, GColor c, int lo, int hi) {
+#ifdef PBL_ROUND
+    (void)w; (void)edge;
+    graphics_context_set_stroke_color(ctx, c);
+    for (int yy = y + 1; yy < y + h; yy++) {
+        if (oy + yy <= lo || oy + yy >= hi) continue;   // only between the row's own lines (a short row's layer reaches past them)
+        int hf = rnd_half(oy + yy) - 1;
+        if (hf > 0) graphics_draw_line(ctx, GPoint(RND_C - hf, yy), GPoint(RND_C + hf - 1, yy));
+    }
+    return;
+#endif
+    (void)oy; (void)lo; (void)hi;
     graphics_context_set_fill_color(ctx, c);
     graphics_fill_rect(ctx, GRect(3, y + 1, w - 6, h - 1), edge ? 7 : 0,
                        edge == 1 ? GCornersTop : edge == 2 ? GCornersBottom : GCornerNone);
@@ -64,8 +76,27 @@ void frame_update_proc(Layer *layer, GContext *ctx) {
     graphics_context_set_stroke_width(ctx, 1);
     if (s_cut <= 0) return;   // Quick View covers it all
     for (int i = 0; i < s_cut; i++)   // filled here: the weather row's own layer is narrower
-        if (s_layout[i] == 'L' && rain_warns()) row_fill(ctx, line_y(i), b.size.w, line_y(i + 1) - line_y(i), i == 0 ? 1 : i == s_cut - 1 ? 2 : 0, s_fg);
+        if (s_layout[i] == 'L' && rain_warns()) row_fill(ctx, 0, line_y(i), b.size.w, line_y(i + 1) - line_y(i), i == 0 ? 1 : i == s_cut - 1 ? 2 : 0, s_fg, line_y(i), line_y(i + 1));
     int bot = line_y(s_cut) < s_vis_bottom - 1 ? line_y(s_cut) : s_vis_bottom - 1;   // closes above Quick View, on screen
+#ifdef PBL_ROUND
+    // The outline's two sides from the top line to the bottom one, point to point; the row
+    // lines (and the top and bottom) run from side to side.
+    int py = line_y(0), ph = rnd_half(py);
+    for (int y = py + 1; y <= bot; y++) {
+        int h = rnd_half(y);
+        graphics_draw_line(ctx, GPoint(RND_C - ph, py), GPoint(RND_C - h, y));
+        graphics_draw_line(ctx, GPoint(RND_C + ph - 1, py), GPoint(RND_C + h - 1, y));
+        py = y; ph = h;
+    }
+    bool full = s_slots == 9;   // the extra row: the first line and a full last one are the circle's ends
+    for (int i = full ? 1 : 0; i <= s_cut; i++) {
+        if (i > 0 && i < s_cut && s_layout[i - 1] == 'T' && s_layout[i] == 'T') continue;
+        if (full && i == 9 && bot >= line_y(9)) continue;
+        int y = i == s_cut ? bot : line_y(i), h = rnd_half(y);
+        graphics_draw_line(ctx, GPoint(RND_C - h, y), GPoint(RND_C + h - 1, y));
+    }
+    return;
+#endif
     graphics_draw_round_rect(ctx, GRect(2, line_y(0), b.size.w - 4, bot - line_y(0) + 1), 8);
     for (int i = 1; i < s_cut; i++) {
         if (s_layout[i - 1] == 'T' && s_layout[i] == 'T') continue;   // inside the big time
@@ -372,6 +403,24 @@ static void draw_caltitle(GContext *ctx, GRect lb, const char *title, GColor col
     if (s_scrolling) draw_vcn(ctx, lb, s_ct_text, s_font_wx, SZ_WX, col, x - s_ct_scroll_px + s_ct_textw + CT_GAP, s_ct_textw + 6, GTextAlignmentLeft);
     if (s_ct_textw <= areaw) return;
     int y = lb.size.h / 2 - 8, h = 16;   // the text's height only: the row's lines and round corners stay
+#ifdef PBL_ROUND
+    // Line by line: the row's own colour inside the outline but outside the title's area,
+    // the background past the outline, and the outline itself again.
+    GColor in = gcolor_equal(bg, GColorClear) ? s_bg : bg;
+    for (int yy = y; yy < y + h; yy++) {
+        int hf = rnd_half(s_cal_oy + yy), l = RND_C - hf, r = RND_C + hf - 1;
+        graphics_context_set_stroke_color(ctx, s_bg);
+        if (l > 0) graphics_draw_line(ctx, GPoint(0, yy), GPoint(l - 1, yy));
+        if (r < w - 1) graphics_draw_line(ctx, GPoint(r + 1, yy), GPoint(w - 1, yy));
+        graphics_context_set_stroke_color(ctx, in);
+        if (x - 1 > l) graphics_draw_line(ctx, GPoint(l + 1, yy), GPoint(x - 1, yy));
+        if (x + areaw < r) graphics_draw_line(ctx, GPoint(x + areaw, yy), GPoint(r - 1, yy));
+        graphics_context_set_stroke_color(ctx, s_fg);
+        graphics_draw_pixel(ctx, GPoint(l, yy));
+        graphics_draw_pixel(ctx, GPoint(r, yy));
+    }
+    return;
+#endif
     graphics_context_set_fill_color(ctx, gcolor_equal(bg, GColorClear) ? s_bg : bg);
     graphics_fill_rect(ctx, GRect(3, y, x - 3, h), 0, GCornerNone);
     if (x + areaw < w - 3) graphics_fill_rect(ctx, GRect(x + areaw, y, w - 3 - x - areaw, h), 0, GCornerNone);
@@ -386,7 +435,9 @@ void cal_update_proc(Layer *layer, GContext *ctx) {
     GRect lb = layer_get_bounds(layer);
     GFont f = s_font_wx;
     int now = (int)time(NULL);
-    const int XI = 8;   // text inset (matches the other rows)
+    const int XI = PBL_IF_ROUND_ELSE(s_cal_l, 0) + 8;   // text inset (matches the other rows)
+    // The right end of a title that runs to the frame: its line (round: the outline mid-row).
+    int tr = PBL_IF_ROUND_ELSE(RND_C + rnd_half(s_cal_oy + lb.size.h / 2) - 1, lb.size.w - 3);
 
     bool next_upcoming = (s_nxt_s > 0 && s_nxt_s > now);
     bool next_ongoing  = (s_nxt_s > 0 && s_nxt_s <= now && now < s_nxt_e); // just started
@@ -426,7 +477,7 @@ void cal_update_proc(Layer *layer, GContext *ctx) {
     if (!title || title[0] == 0) { clear_caltitle(); return; }  // blank row
 
     if (!gcolor_equal(bg, GColorClear)) {
-        row_fill(ctx, 0, lb.size.w, lb.size.h, s_cal_edge, bg);
+        row_fill(ctx, PBL_IF_ROUND_ELSE(s_cal_oy, 0), 0, lb.size.w, lb.size.h, s_cal_edge, bg, PBL_IF_ROUND_ELSE(s_cal_y0, 0), PBL_IF_ROUND_ELSE(s_cal_y1, 0));
     }
 
     char hm[8];
@@ -435,7 +486,7 @@ void cal_update_proc(Layer *layer, GContext *ctx) {
     if (time_right) {
         // in-event: title (white) left, end time (black) right-aligned
         int wt = text_w(f, hm);
-        int rx = lb.size.w - XI - wt;
+        int rx = lb.size.w - XI - wt;   // round: the box is centred, so its right inset is XI too
         draw_caltitle(ctx, lb, title, ncol, bg, XI, rx - XI - 6);
         draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, rx);
     } else {
@@ -443,7 +494,7 @@ void cal_update_proc(Layer *layer, GContext *ctx) {
         int tx = XI + w + text_w(f, " ");
         // Title clips at the fill's right edge (col w-4), not XI inset — otherwise the
         // text vanishes into a gap before the visible (white-fill) edge.
-        draw_caltitle(ctx, lb, title, ncol, bg, tx, lb.size.w - tx - 3);
+        draw_caltitle(ctx, lb, title, ncol, bg, tx, tr - tx);
         draw_hm(ctx, lb, hm, f, SZ_WX, tcol, ncol, XI);
     }
 }

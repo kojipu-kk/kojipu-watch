@@ -159,6 +159,7 @@ void hr_live_set(bool on) {
     if (on && s_low) return;                         // nor in low power mode
     if (on && battery_state_service_peek().is_charging) return;   // no MEASURE while charging
     if (on && !item_shown(IT_HR)) return;                          // no heart rate on the face, no sensor
+    if (!HAS_HR) on = false;      // no sensor to sample
     if (on == s_hr_live) return;
     s_hr_live = on;
 #if defined(PBL_HEALTH)

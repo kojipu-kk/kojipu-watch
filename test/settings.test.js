@@ -842,6 +842,67 @@ check('low power off reaches the watch', lpR.ok && sent.some(function (d) { retu
 var lpBad = copy(next); lpBad.lowPower = 25;
 check('low power at 25% is refused', ask({ type: 'set', settings: lpBad }).ok === false);
 
+// ---- other watch models: the Round 2 (round, an optional 9th row, no heart rate), the Pebble 2 Duo ----
+var emeryM = S.model('emery'), roundM = S.model('gabbro'), duoM = S.model('flint');
+check('an unknown model is the Time 2', S.model('nope') === emeryM && S.model(undefined) === emeryM);
+check('only the Time 2 measures heart rate', emeryM.heartRate && !roundM.heartRate && !duoM.heartRate);
+check('9 rows: a valid layout, 10 not', S.layoutOK('HTTLZZKHE') && !S.layoutOK('HTTLZZKHEE') && !S.layoutOK('HTTLZZK'));
+var nine = copy(tt.BASE); nine.layout = nine.layout + 'H'; nine.slotRows = nine.slotRows.concat([['sleep']]);
+check('a 9-row face passes the checks', S.validate(nine, tt.TZ_KNOWN, tt.BADGE_ICONS).length === 0, JSON.stringify(S.validate(nine, tt.TZ_KNOWN, tt.BADGE_ICONS)));
+var onT2 = S.forModel(nine, emeryM);
+check('on the Time 2 a 9-row face loses its last row', onT2.layout === tt.BASE.layout && onT2.slotRows.length === tt.BASE.slotRows.length && JSON.stringify(onT2.slotRows) === JSON.stringify(tt.BASE.slotRows), onT2.layout);
+check('the round watch keeps all 9', S.forModel(nine, roundM).layout.length === 9);
+check('forModel leaves the face itself alone', nine.layout.length === 9);
+var clockLast = copy(tt.BASE); clockLast.layout = 'HLZZKHETT';
+var cut = S.forModel(clockLast, emeryM);
+check('a big Main Clock at the bottom stays: the row above it goes', cut.layout === 'HLZZKHTT' || cut.layout === 'HLZZKETT', cut.layout);
+var hrFace = copy(tt.BASE);
+var onRound = S.forModel(hrFace, roundM), roundItems = [].concat.apply([], onRound.slotRows);
+check('no heart rate items on the round watch', S.HR_ITEMS.every(function (x) { return roundItems.indexOf(x) < 0; }), JSON.stringify(onRound.slotRows));
+check('a heart rate item becomes a health item the face does not show yet', roundItems.length === [].concat.apply([], hrFace.slotRows).length &&
+  roundItems.filter(function (x, i) { return roundItems.indexOf(x) !== i; }).length === 0, JSON.stringify(onRound.slotRows));
+check('the Time 2 keeps heart rate', JSON.stringify(S.forModel(hrFace, emeryM).slotRows) === JSON.stringify(hrFace.slotRows));
+var topClock = copy(tt.BASE); topClock.layout = 'TTHLZZKH';
+check('on the round watch a big Main Clock at the top moves one row down', S.forModel(topClock, roundM).layout === 'HTTLZZKH' && S.forModel(topClock, emeryM).layout === 'TTHLZZKH');
+var botClock = copy(tt.BASE); botClock.layout = 'HLZZKHTT';
+check('and one at the bottom one row up', S.forModel(botClock, roundM).layout === 'HLZZKTTH', S.forModel(botClock, roundM).layout);
+var allHealth = copy(tt.BASE); allHealth.slotRows = [['heartRate'], ['steps', 'activeTime', 'calories'], ['distance', 'sleep', 'deepSleep'], ['stepsTypical', 'battery']];
+var ahItems = [].concat.apply([], S.forModel(allHealth, roundM).slotRows);
+check('an emptied row takes an item the face does not show yet, never a second battery', ahItems.filter(function (x) { return x === 'battery'; }).length === 1 && ahItems.filter(function (x, i) { return ahItems.indexOf(x) !== i; }).length === 0, JSON.stringify(ahItems));
+var rBase = S.baseFor(tt.BASE, roundM), rShown = S.forModel(rBase, roundM);
+check('the round watch starts with 9 rows: the day on top, the battery alone at the bottom',
+  rBase.layout === tt.BASE.layout + 'H' && JSON.stringify(rShown.slotRows) === '[["day"],["steps","status"],["battery"]]' &&
+  S.validate(rBase, tt.TZ_KNOWN, tt.BADGE_ICONS).length === 0, rBase.layout + ' ' + JSON.stringify(rShown.slotRows));
+check('the Time 2 starts with the base as it is', JSON.stringify(S.baseFor(tt.BASE, emeryM)) === JSON.stringify(tt.BASE));
+var aloneBatt = copy(tt.BASE); aloneBatt.slotRows = [['day', 'badge', 'date'], ['battery']];
+var ab = S.baseFor(aloneBatt, roundM), abItems = [].concat.apply([], ab.slotRows);
+check('a battery already alone in its row stays; the extra row takes another item', ab.layout.length === 9 &&
+  abItems.filter(function (x) { return x === 'battery'; }).length === 1 && abItems.filter(function (x, i) { return abItems.indexOf(x) !== i; }).length === 0, JSON.stringify(ab.slotRows));
+var full = copy(tt.BASE); full.layout = 'HTTHHHHH';
+full.slotRows = [['heartRate'], ['steps', 'activeTime', 'calories'], ['distance', 'sleep', 'deepSleep'], ['stepsTypical', 'battery', 'status'],
+  ['date', 'day', 'month'], ['week', 'year', 'dayNum'], ['dayLong', 'monthLong', 'isoDate'], ['fullDate', 'sun', 'hiLo'], ['temperature', 'weatherIcon']].slice(0, 6);
+full.slotRows[5] = ['week', 'year', 'dayNum', 'dayLong', 'monthLong', 'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];   // every free item in use (not a valid row: only the swap is checked)
+var fr = S.forModel(full, roundM), frItems = [].concat.apply([], fr.slotRows);
+check('a heart rate row with nothing free left becomes an empty slot, never a duplicate', fr.layout === 'ETTHHHHH' && fr.slotRows.length === 5 &&
+  frItems.filter(function (x, i) { return frItems.indexOf(x) !== i; }).length === 0, fr.layout + ' ' + JSON.stringify(fr.slotRows));
+// The phone on a Round 2: the page hears the model, the watch gets the face it can show.
+Pebble.getActiveWatchInfo = function () { return { platform: 'gabbro' }; };
+listeners.ready();
+var rInfo = ask({ type: 'get' }).info;
+check('the page hears it is a round watch with room for 9 rows', rInfo.watch && rInfo.watch.round && rInfo.watch.maxSlots === 9 && !rInfo.watch.heartRate);
+sent = []; var rSet = ask({ type: 'set', settings: nine, preset: rInfo.active });
+var rDict = sent.filter(function (d) { return d.LAYOUT; })[0] || {};
+var hrIDs = S.HR_ITEMS.map(function (x) { return S.ITEMS.indexOf(x) + 1; });
+check('the round watch gets the 9-row layout', rSet.ok && rDict.LAYOUT === nine.layout, JSON.stringify(rSet.errors) + ' ' + rDict.LAYOUT);
+check('and no heart rate item', rDict.ROWS && rDict.ROWS.slice(1).every(function (id) { return hrIDs.indexOf(id) < 0; }), JSON.stringify(rDict.ROWS));
+check('the saved face keeps what the page sent', storedFace().layout === nine.layout);
+delete Pebble.getActiveWatchInfo;
+listeners.ready();
+sent = []; ask({ type: 'set', settings: nine, preset: rInfo.active });
+var eDict = sent.filter(function (d) { return d.LAYOUT; })[0] || {};
+check('back on a Time 2 the same face sends 8 rows', eDict.LAYOUT === tt.BASE.layout, eDict.LAYOUT);
+ask({ type: 'set', settings: copy(tt.BASE), preset: rInfo.active });
+
 // Unknown and malformed messages answer with an error instead of throwing.
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);

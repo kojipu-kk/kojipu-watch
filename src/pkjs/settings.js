@@ -17,6 +17,17 @@ var MAIN_MODES = ['local', 'home', 'fixed'];
 var TZ_NAME = /^(UTC|[A-Za-z]+(\/[A-Za-z0-9_+\-]+){1,2})$/;   // an IANA zone name as Open-Meteo gives it (Area/City)
 var BADGE_TEXT = /^[\x20-\x7E]{0,50}$/;     // printable ASCII; wider than the gap scrolls in a Glance
 var SLOTS = 8;
+// The watch models: the round one (Round 2) can have a 9th row, the short pieces of the circle
+// at the top and bottom becoming rows (a face of 9 rows); only the Time 2 measures heart rate.
+// A model this version does not know is treated as the Time 2.
+var MODELS = {
+  emery: { name: 'emery', round: false, heartRate: true, color: true, maxSlots: 8 },
+  gabbro: { name: 'gabbro', round: true, heartRate: false, color: true, maxSlots: 9 },
+  flint: { name: 'flint', round: false, heartRate: false, color: false, maxSlots: 8 }
+};
+function model(platform) { return has(MODELS, platform) ? MODELS[platform] : MODELS.emery; }
+var HR_ITEMS = ['heartRate', 'heartRateAvg', 'heartRateRange'];
+var NO_HR_ITEMS = ['steps', 'activeTime', 'calories', 'distance', 'sleep', 'deepSleep', 'stepsTypical'];   // what takes a heart rate item's place
 // Slot rows ('H' in the layout, up to 3): a row has 1, 2 or 3 slots, each holding an item:
 // one slot sits on the left; two on the left and right; three on the left, middle and
 // right. Saved [left, middle, right] rows with '' gaps (the earlier form) are read as the
@@ -198,10 +209,10 @@ function realDateTime(v) {
 }
 function count(l, ch) { return typeof l === 'string' ? l.split(ch).length - 1 : 0; }
 
-// The watch's layout_ok: 8 known letters, each complication at most once (E may repeat),
+// The watch's layout_ok: 8 known letters (9 with the round watch's extra row), each complication at most once (E may repeat),
 // the big time on exactly 2 adjacent slots.
 function layoutOK(l) {
-  if (typeof l !== 'string' || l.length !== SLOTS || !/^[TMLZWKHENX]+$/.test(l)) return false;
+  if (typeof l !== 'string' || (l.length !== SLOTS && l.length !== SLOTS + 1) || !/^[TMLZWKHENX]+$/.test(l)) return false;   // 9: the extra row
   var once = 'LKMNX';   // N notifications, X text: once each
   for (var i = 0; i < once.length; i++) if (count(l, once[i]) > 1) return false;
   if (rowCount(l) > MAX_ROWS || count(l, 'Z') > MAX_Z || count(l, 'W') > MAX_W) return false;
@@ -246,7 +257,7 @@ function validate(s, tzRules, icons) {
     if (typeof s.badge.text !== 'string' || !BADGE_TEXT.test(s.badge.text)) err('badge: text up to 50 plain characters');
   }
 
-  if (!layoutOK(s.layout)) err('layout: 8 slots, one Main Clock (large on 2 adjacent ones, or small), up to 7 time rows, 4 place weather, 7 slot rows, others at most once');
+  if (!layoutOK(s.layout)) err('layout: 8 slots (9 with the extra row), one Main Clock (large on 2 adjacent ones, or small), up to 7 time rows, 4 place weather, 7 slot rows, others at most once');
   var rows = s.slotRows, seenItem = {};
   if (!isArray(rows) || rows.length !== rowCount(s.layout)) err('slotRows: one per slot row in the layout');
   else rows.forEach(function (r, i) {
@@ -348,6 +359,91 @@ function normalize(s) {
   return out;
 }
 function merge(a, b) { var o = clone(a); Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
+
+// The round watch's short rows (the first and last of 9) are too narrow for a long name: a slot
+// row there shows the short one ("MON", not "MONDAY"), unless the face already shows it.
+var SHORT_NAMES = { dayLong: 'day', monthLong: 'month', fullDate: 'date' };
+function shortNames(l, rows) {
+  if (l.length !== 9) return rows;
+  rows = rows.map(function (r) { return r.slice(); });
+  var all = [].concat.apply([], rows);
+  [0, 8].forEach(function (i) {
+    if (l[i] !== 'H') return;
+    var r = rows[count(l.slice(0, i), 'H')];
+    if (!r) return;
+    for (var j = 0; j < r.length; j++) if (SHORT_NAMES[r[j]] && all.indexOf(SHORT_NAMES[r[j]]) < 0) { all.push(SHORT_NAMES[r[j]]); r[j] = SHORT_NAMES[r[j]]; }
+  });
+  return rows;
+}
+
+// Standalone items for a row that needs one: the first the face does not show yet (or none).
+var FREE_ITEMS = ['battery', 'status', 'date', 'day', 'month', 'week', 'year', 'dayNum', 'dayLong', 'monthLong',
+                  'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];
+function freeItem(used) { return FREE_ITEMS.filter(function (x) { return used.indexOf(x) < 0; })[0] || null; }
+
+// The starting face on this watch: on the round one with room for 9 rows, the extra row at the
+// bottom holds the battery (moved from its row), and a slot row in the short top row keeps only
+// its first item (the day): both short rows show one item, centred.
+function baseFor(w, m) {
+  var o = clone(w), l = String(o.layout || '');
+  if (!m.round || m.maxSlots < 9 || l.length !== 8 || count(l, 'H') >= 7) return o;
+  o.slotRows = o.slotRows.map(function (r) { return r.length > 1 ? r.filter(function (x) { return x !== 'battery'; }) : r; });
+  if (l[0] === 'H' && o.slotRows[0].length > 1) o.slotRows[0] = o.slotRows[0].slice(0, 1);
+  // the battery, unless it is already alone in a row: then something the face does not show yet
+  var used = [].concat.apply([], o.slotRows).concat(o.clockItem ? [o.clockItem] : []);
+  var f = used.indexOf('battery') < 0 ? 'battery' : freeItem(used);
+  if (!f) return o;
+  o.slotRows.push([f]);
+  o.layout = l + 'H';
+  return o;
+}
+
+// The face as `m` (a MODELS entry) shows it, a copy in the working shape: a 9th row past the
+// watch's room goes (the last row that is not the Main Clock, with what it holds), and heart rate
+// items on a watch without the sensor take the first free item of NO_HR_ITEMS (or go).
+function forModel(w, m) {
+  var o = clone(w), l = String(o.layout || '');
+  if (l.length > m.maxSlots) {
+    var i = l.length - 1;
+    while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+    var c = l[i], k = count(l.slice(0, i), c);
+    if (c === 'Z') o.timeRows.splice(k, 1);
+    if (c === 'W') o.weatherRows.splice(k, 1);
+    if (c === 'H') o.slotRows.splice(k, 1);
+    o.layout = l.slice(0, i) + l.slice(i + 1);
+  }
+  // The big Main Clock is wider than the round watch's top and bottom rows: it swaps with its
+  // neighbour (no row passes another of its kind, so each keeps its contents).
+  if (m.round && o.layout.slice(0, 2) === 'TT') o.layout = o.layout[2] + 'TT' + o.layout.slice(3);
+  if (m.round && o.layout.slice(-2) === 'TT') o.layout = o.layout.slice(0, -3) + 'TT' + o.layout[o.layout.length - 3];
+  if (m.round) o.slotRows = shortNames(o.layout, o.slotRows);
+  if (!m.heartRate) {
+    var used = [].concat.apply([], o.slotRows).concat(o.clockItem ? [o.clockItem] : []);
+    var swap = function (x) {
+      if (HR_ITEMS.indexOf(x) < 0) return x;
+      var y = NO_HR_ITEMS.filter(function (n) { return used.indexOf(n) < 0; })[0];
+      if (y) used.push(y);
+      return y || null;
+    };
+    o.slotRows = o.slotRows.map(function (r) {   // an emptied row: something the face does not show yet
+      var n = r.map(swap).filter(Boolean);
+      if (n.length) return n;
+      var f = freeItem(used);
+      if (f) used.push(f);
+      return f ? [f] : null;
+    });
+    // none left (every standalone item is on the face): the row's slot stays empty
+    for (var k = o.slotRows.length - 1; k >= 0; k--) {
+      if (o.slotRows[k]) continue;
+      var at = -1;
+      for (var j = 0, h = -1; j < o.layout.length; j++) if (o.layout[j] === 'H' && ++h === k) at = j;
+      o.layout = o.layout.slice(0, at) + 'E' + o.layout.slice(at + 1);
+      o.slotRows.splice(k, 1);
+    }
+    if (o.clockItem) o.clockItem = swap(o.clockItem) || '';
+  }
+  return o;
+}
 
 // ---- the stored face: rows of items -----------------------------------------------------
 // { version: 1, rows: [{ items: [...] }], ...the other fields }. A row holds 0 to 3 items
@@ -554,6 +650,7 @@ function saveDoc(storage, state) {
   state.raw = text; state.stored = true; state.repaired = {}; state.listRepaired = false;
 }
 module.exports = {
+  MODELS: MODELS, model: model, HR_ITEMS: HR_ITEMS, forModel: forModel, baseFor: baseFor,
   VERSION: VERSION, OPTION_DEFAULTS: OPTION_DEFAULTS, CHOICES: CHOICES,
   ITEMS: ITEMS, LABEL_KINDS: LABEL_KINDS, STATUS_ICONS: STATUS_ICONS, REFRESH: REFRESH, MEETING_LEADS: MEETING_LEADS, MAX_ROWS: MAX_ROWS, MAX_ZONES: MAX_ZONES, MAX_PLACES: MAX_PLACES, MAX_Z: MAX_Z, MAX_W: MAX_W, ICON_KINDS: ICON_KINDS, MAIN_MODES: MAIN_MODES,
   fitRows: fitRows, rowCount: rowCount, withDefaults: withDefaults, usedPlaces: usedPlaces,

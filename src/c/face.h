@@ -120,9 +120,17 @@ typedef struct {
 //   E empty. Exactly one Main Clock (T or M).
 //   Older layouts: 1 and 2 (the two city rows) are read as Z; D (the day-and-date row)
 //   becomes a slot row with the day, badge and date (a 4th slot row empties).
-#define SLOTS      8
+// Round: 8 rows centred on the circle, or (the extra row, a 9-letter layout) 9: the top and bottom
+// ones the short pieces of the circle above and below 7 full rows.
+#define SLOTS      PBL_IF_ROUND_ELSE(9, 8)   // the most there can be (buffers)
 #define SLOT_PITCH 28
-#define LAYOUT_DEFAULT "HTTLZZKH"
+#define LAYOUT_DEFAULT PBL_IF_ROUND_ELSE("HTTLZZKHH", "HTTLZZKH")   // round: the extra row, the battery in it
+// Only the Time 2 has a heart rate sensor (not the Round 2 or the Pebble 2 Duo).
+#if defined(PBL_PLATFORM_EMERY)
+#define HAS_HR 1
+#else
+#define HAS_HR 0
+#endif
 #define MAX_Z 7      // time rows
 #define MAX_W 4      // place-weather rows
 // Slot rows ('H' in the layout, up to MAX_ROWS): each has a left, middle and right
@@ -394,6 +402,20 @@ void rows_dirty(void);
 void rows_dirty_if(bool (*has)(int id));
 bool is_hr_item(int id);
 int line_y(int i);
+extern int s_slots;
+extern bool s_row_short[MAX_ROWS];           // a slot row in one of the round watch's short rows: centred                          // the layout's slots: 8, or 9 on the round watch's extra row
+// The box a row's content sits in, between the frame's sides: x and width as the Time 2's full
+// width (0, 200) with its frame lines at x + 2 and x + w - 3. Round: the circle's width at the
+// row's narrower edge, so content keeps clear of the outline.
+void row_box(int y0, int y1, int *x, int *w);
+#ifdef PBL_ROUND
+#define RND_C (PBL_DISPLAY_WIDTH / 2)        // the circle's centre (x and y)
+#define RND_R (PBL_DISPLAY_WIDTH / 2 - 2)    // the outline, 2 px in from the edge as on the Time 2
+int rnd_half(int y);
+#define CAP_IN 28                            // a short row's layer: from this far above its inner line
+#define CAP_D  121                           // its text's far edge (the letters' tops in the top row), from the centre                         // half the outline's width at y (left x = RND_C - it)
+extern int s_cal_l, s_cal_oy, s_cal_y0, s_cal_y1;   // ...and the screen lines above and below it                // the calendar row: its box's left, its layer's top
+#endif
 extern int s_vis_bottom;
 extern int s_cut;
 void compute_cut(void);

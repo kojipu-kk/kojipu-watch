@@ -158,7 +158,15 @@ Object.keys(ICONS).forEach(function (k) { if (ICONS[k] < '\uE100') BADGE_ICONS[k
 var STORE = typeof localStorage !== 'undefined' ? localStorage : null;
 // The settings document: presets, one active. CONFIG is the active preset's face.
 var DOC = SETTINGS.loadDoc(STORE || { getItem: function () { return null; }, setItem: function () {} }, TZ_KNOWN, BADGE_ICONS, BASE);
-var CONFIG = DOC.faces[DOC.doc.active] || BASE;
+// The watch model (its platform: the Round 2 has room for a 9th row and, like the Pebble 2 Duo,
+// no heart rate sensor); unknown until the watch connects, the Time 2 until then.
+function watchModel() {
+  try { return SETTINGS.model(Pebble.getActiveWatchInfo().platform); } catch (e) { return SETTINGS.model(''); }
+}
+// FACE is the active preset's face as saved; CONFIG is it as this watch shows it (everything
+// sent to the watch reads CONFIG, the settings page FACE).
+var FACE = DOC.faces[DOC.doc.active] || BASE;
+var CONFIG = SETTINGS.forModel(FACE, watchModel());
 
 // --- where the watch is -------------------------------------------------------
 
@@ -811,8 +819,9 @@ function masterTick() {
 function settingsInfo() {
   return {
     version: SETTINGS.VERSION,
-    settings: SETTINGS.normalize(CONFIG),
-    base: SETTINGS.normalize(BASE),
+    settings: SETTINGS.normalize(FACE),
+    watch: watchModel(),                       // what this watch can show: round, heart rate, its rows
+    base: SETTINGS.normalize(SETTINGS.baseFor(BASE, watchModel())),
     saved: DOC.stored,
     calendarServer: !!CAL_URL && !!CAL_TOKEN,                 // a private build with its own calendar endpoint
     phoneSources: phoneSourcesAvailable(),     // the Pebble app reads the phone's calendar and notifications                         // a settings document is stored (else the base shows)
@@ -838,7 +847,8 @@ function settingsInfo() {
 function applySettings(next) {
   forgetDelivered();   // a save sends the face in full, as a fresh start does
   var wasF = useFahrenheit(), wasAqi = CONFIG.aqi, wasCal = useServerCalendar();
-  CONFIG = next;
+  FACE = next;
+  CONFIG = SETTINGS.forModel(next, watchModel());
   if (useServerCalendar() !== wasCal) { calGen++; CAL_EVENTS = null; sendCalendar({}); }   // the other source's meetings must not stay
   try { fetchCalendar(); } catch (e) { console.log('TT: calendar apply failed'); }   // (the error could quote the token)   // (un)subscribe as the face asks
   if (CONFIG.aqi !== wasAqi) sendDict({ AQI: -1 });   // the old scale's number must not stay under AQ
@@ -920,7 +930,7 @@ function onConfigMessage(m) {
   }
   if (m.type === 'reset') {   // the active preset back to the base
     if (DOC.readOnly) return { ok: false, errors: NEWER };
-    commit(function () { DOC.faces[DOC.doc.active] = SETTINGS.normalize(BASE); });
+    commit(function () { DOC.faces[DOC.doc.active] = SETTINGS.normalize(SETTINGS.baseFor(BASE, watchModel())); });
     applySettings(DOC.faces[DOC.doc.active]);
     return { ok: true, info: settingsInfo() };
   }
@@ -928,7 +938,7 @@ function onConfigMessage(m) {
   // 'new' stores `settings` (the page's draft) as a new preset and makes it the active one.
   if (m.type === 'preset') {
     if (DOC.readOnly) return { ok: false, errors: NEWER };
-    var was = CONFIG, before = snapshot();
+    var was = FACE, before = snapshot();
     var list = DOC.doc.presets, p = null;
     for (var i = 0; i < list.length; i++) if (list[i].id === m.id) p = list[i];
     if (m.op === 'switch') {
@@ -972,6 +982,9 @@ if (typeof Pebble !== 'undefined') {
 
   Pebble.addEventListener('ready', function () {
     console.log('Kojipu Watch PebbleKit JS ready');
+    // The watch is known now: until something is saved, the face is this watch's starting one.
+    if (!DOC.stored && !DOC.readOnly) FACE = DOC.faces[DOC.doc.active] = SETTINGS.baseFor(BASE, watchModel());
+    CONFIG = SETTINGS.forModel(FACE, watchModel());
     if (typeof Pebble.subscribeToSource === 'function') {
       try {
         Pebble.subscribeToSource({ category: 'preferences', item: 'units', onData: onPhoneUnits,

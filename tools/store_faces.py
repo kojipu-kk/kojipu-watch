@@ -148,3 +148,24 @@ FACES = [
                  compact_places('REK', 'TYO'), time_row('REK', 'weather'), row('steps', 'battery')],
     }),
 ]
+
+
+def extra_row(face):
+    """The round watch's 9-row form of a face, as it starts (settings.js baseFor): the battery
+    alone in the extra bottom row (moved from its row), and only the day (the first item) in the
+    short top row."""
+    import copy
+    f = copy.deepcopy(face)
+    rows = [dict(r, items=[x for x in r['items'] if x != 'battery']) if len(r['items']) > 1 else r for r in f['rows']]
+    if all(isinstance(x, str) for x in rows[0]['items']) and len(rows[0]['items']) > 1:
+        rows[0] = dict(rows[0], items=rows[0]['items'][:1])
+    f['rows'] = rows + [row('battery')]
+    return f
+
+
+# The round watch's own: its 9 rows (the extra short row at the bottom), shown before the 8-row FACES.
+ROUND_FACES = [
+    ('Everyday, 9 rows', lambda watch_tz: extra_row(everyday(watch_tz))),
+    ('Matrix, 9 rows', extra_row(dict(FACES)['Matrix'])),
+    ('Racing red, 9 rows', extra_row(dict(FACES)['Racing red'])),
+]

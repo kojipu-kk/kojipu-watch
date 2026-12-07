@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Store assets (screenshots, the themes GIF, the banner) from the emery emulator.
+# Store assets (screenshots, the themes GIF, the banner) from the emery emulator (env PLAT=gabbro: the round one).
 #   tools/store-assets.sh                     banner says "Kojipu Watch"
 #   tools/store-assets.sh --name "Kojipu Watch"
 #   tools/store-assets.sh --glance            only store/emery-glance.gif: a wrist shake on the Everyday face
@@ -20,7 +20,7 @@ STATE=7; for a in "$@"; do [ "$a" = --glance ] && STATE=8; done   # 8: the Glanc
 sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $STATE/" "$DEV"
 pebble build >/dev/null 2>&1 || { echo "FAIL build"; exit 1; }
 sed -i "s/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE $WAS/" "$DEV"
-timeout 180 pebble install --emulator emery || { echo "FAIL install (try tools/dev-run.sh stop, then again)"; exit 1; }
+timeout 180 pebble install --emulator "${PLAT:-emery}" || { echo "FAIL install (try tools/dev-run.sh stop, then again)"; exit 1; }
 TT_STORE_BUILD=$STATE python3 tools/store-assets.py "$@"
 ST=$?
 echo "> the emulator now runs the store build: tools/dev-run.sh reinstalls a normal one"

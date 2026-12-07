@@ -5,6 +5,7 @@ Each face in store_faces.py (its own layout, complications and colours) goes int
 emulator through the real settings page (Import, then Save), and the watch is screenshotted.
 From those frames it makes:
 
+  (each name starts with the model: emery, or gabbro with env PLAT=gabbro, 260x260)
   store/screenshots/emery-01..10.png   200x228, exactly the display (the store rejects frames)
   store/emery-faces.gif                the main screenshot: every face in turn
   store/banner-emery.png               720x320 header for the listing
@@ -23,8 +24,11 @@ import argparse, asyncio, datetime, json, os, signal, socket, subprocess, sys, t
 from zoneinfo import ZoneInfo
 from playwright.async_api import async_playwright
 from PIL import Image, ImageDraw, ImageFont
-from store_faces import FACES, SHORT_GLANCE, everyday, widgets
+from store_faces import FACES, ROUND_FACES, SHORT_GLANCE, everyday, extra_row, widgets
 
+# The model: emery (Time 2, the default) or gabbro (Round 2): env PLAT=gabbro tools/store-assets.sh
+PLAT = os.environ.get('PLAT', 'emery')
+SIZE = {'emery': (200, 228), 'gabbro': (260, 260)}[PLAT]
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, 'store')
 SHOTS = os.path.join(OUT, 'screenshots')
@@ -46,7 +50,11 @@ GLANCE_MIN = 10.0     # s a part lasts at least
 # the boxes (x0, y0, x1, y1) of the texts that scroll on each face
 GLANCE_BANDS = {'Glance': ((0, 11, 200, 21), (28, 88, 140, 110), (64, 176, 200, 190)),   # badge, weather, meeting title (right of the time, whose colon blinks)
                 'Widgets': ((84, 174, 200, 192),)}   # the notification's title
-GLANCE_COLON = (74, 40, 84, 76)   # the Main Clock's colon: it blinks, so the loop ends on a frame where it shows
+GLANCE_COLON = (74, 40, 84, 76)
+if PLAT == 'gabbro':   # 9 rows on Glance (the weather, the meeting title), 8 on Widgets (the notification's title)
+    # (measured: on the wider round rows the meeting title fits, so only the weather scrolls)
+    GLANCE_BANDS = {'Glance': ((20, 92, 240, 112),), 'Widgets': ((80, 188, 240, 212),)}
+    GLANCE_COLON = (104, 40, 114, 80)   # the Main Clock's colon: it blinks, so the loop ends on a frame where it shows
 
 
 def log(*a):
@@ -77,16 +85,20 @@ def pebble(*args, tz=None):
     return r.stdout
 
 
+def faces_for():   # the round watch adds faces with its extra row
+    return (ROUND_FACES + FACES) if PLAT == 'gabbro' else FACES
+
+
 def emulator():
     st = json.load(open('/tmp/pb-emulator.json'))
     live = []   # the emery emulator that runs now, whatever its SDK version
-    for ver in st.get('emery', {}).values():
+    for ver in st.get(PLAT, {}).values():
         try:
             os.kill(ver['pypkjs']['pid'], 0); live.append(ver)
         except (KeyError, OSError):
             pass
     if len(live) != 1:
-        raise SystemExit('FAIL expected one running emery emulator, found %d' % len(live))
+        raise SystemExit('FAIL expected one running %s emulator, found %d' % (PLAT, len(live)))
     return live[0]
 
 
@@ -206,8 +218,8 @@ class Monitor:
         im = Image.open(path).convert('RGB')
         # the dump is dimmed (levels 0, 33, 66, 100): back to the watch's own 0, 85, 170, 255
         im = im.point(lambda v: min(3, int(v * 3 / 100.0 + 0.5)) * 85)
-        if im.size != (200, 228):
-            raise SystemExit('FAIL the QEMU display is %s, not 200x228' % (im.size,))
+        if im.size != SIZE:
+            raise SystemExit('FAIL the QEMU display is %s, not %s' % (im.size, SIZE))
         return im
 
     def close(self):
@@ -225,7 +237,7 @@ def record_glance(what):
         while True:
             t = time.monotonic() - t0
             if tap is None and t >= GLANCE_BEFORE:
-                tap = subprocess.Popen(['pebble', 'emu-tap', '--emulator', 'emery'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                tap = subprocess.Popen(['pebble', 'emu-tap', '--emulator', PLAT], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
                 t_tap = t
             if tap is not None and t >= t_tap + GLANCE_AFTER:
                 break
@@ -289,7 +301,7 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
         for n in os.listdir(FRAMES):
             os.remove(os.path.join(FRAMES, n))
     os.makedirs(FRAMES, exist_ok=True)
-    watch_log = subprocess.Popen(['pebble', 'logs', '--emulator', 'emery'], stdout=open(LOGF, 'w'), stderr=subprocess.STDOUT)
+    watch_log = subprocess.Popen(['pebble', 'logs', '--emulator', PLAT], stdout=open(LOGF, 'w'), stderr=subprocess.STDOUT)
     frames = []
     try:
         async with async_playwright() as p:
@@ -317,7 +329,9 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
             await asyncio.sleep(2)   # the log stream is up
             try:
                 for i, (name, f) in enumerate(faces):
-                    face = dict({'badge': {'icon': '', 'text': ''}}, **(f if f is not None else everyday(watch_tz)), version=1)
+                    face = dict({'badge': {'icon': '', 'text': ''}}, **((f(watch_tz) if callable(f) else f) if f is not None else everyday(watch_tz)), version=1)
+                    if PLAT == 'gabbro' and face.get('seconds') == 'always':
+                        face['seconds'] = 'glance'   # the round emulator's link stalls while the seconds redraw every second
                     pg, errs = await open_page(b, url)
                     await import_face(pg, face, name)
                     since = await save_delivered(pg, name, preset, shows_local_weather(face))
@@ -330,11 +344,15 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
                         no_failed_send(since, name)
                         continue
                     fp = os.path.join(FRAMES, '%02d.png' % (i + 1))
-                    pebble('screenshot', '--no-open', '--no-correction', '--emulator', 'emery', fp)   # the exact screen colours, as the settings preview shows them
+                    # the display itself, in the watch's exact colours (pebble screenshot asks the watch,
+                    # which can stop answering after a settings save)
+                    mon = Monitor()
+                    try:
+                        im = mon.grab(os.path.join(FRAMES, 'grab.ppm'))
+                    finally:
+                        mon.close()
+                    im.save(fp)
                     no_failed_send(since, name)
-                    im = Image.open(fp).convert('RGB')
-                    if im.size != (200, 228):
-                        raise SystemExit('FAIL %s is %s, not 200x228' % (fp, im.size))
                     frames.append(im)
                     log('captured %d/%d: %s' % (i + 1, len(faces), name))
                 open(os.path.join(FRAMES, 'complete'), 'w').close()
@@ -419,7 +437,7 @@ def banner(face, path, name, jp):
     base.alpha_composite(n1, (x, y2))
     if n2:
         base.alpha_composite(n2, (x + n1.width + n_gap, y2))
-    fx, fy = W - 200 - 44, (H - 228) // 2   # the screen alone, no frame
+    fx, fy = W - SIZE[0] - 44, (H - SIZE[1]) // 2   # the screen alone, no frame
     if x + max(n_width, k1.width + k_gap + (k2.width if k2 else 0)) > fx - 16:
         raise SystemExit('FAIL the name is too wide for the banner: shorten --name or --jp')
     base.paste(face, (fx, fy))
@@ -436,11 +454,11 @@ def glance(args):
     url = config_url()
     log('settings page:', url)
     zone, lat, lon = GLANCE_ZONE
-    face = dict(everyday(zone), badge=GLANCE_BADGE, colonBlink=True, glance=SHORT_GLANCE)   # the colons blink with the Glance's seconds
+    face = dict(extra_row(everyday(zone)) if PLAT == 'gabbro' else everyday(zone), badge=GLANCE_BADGE, colonBlink=True, glance=SHORT_GLANCE)   # the colons blink with the Glance's seconds
     try:
         pebble('emu-set-time', GLANCE_TIME, tz=zone)
         pebble('emu-set-location', str(lat), str(lon))
-        pebble('install', '--emulator', 'emery')   # the meeting is set at launch, from the staged clock
+        pebble('install', '--emulator', PLAT)   # the meeting is set at launch, from the staged clock
         pebble('emu-battery', '--percent', '80')
         pebble('emu-steps', '7340')
         log('the watch runs at %s %s time, the phone is there, for the capture' % (GLANCE_TIME, zone))
@@ -454,7 +472,7 @@ def glance(args):
                 log('FAIL could not undo %s: %s' % (undo[0], e))
                 UNDO_FAILED.append(undo[0])
         log('the watch is on this machine\'s time again; the phone\'s location comes from the IP again')
-    out = os.path.join(OUT, 'emery-glance.gif')
+    out = os.path.join(OUT, '%s-glance.gif' % PLAT)
     glance_gif(frames, out)
     log('wrote %s (%d KB, %d frames, %.1f s)' % (os.path.relpath(out, REPO), os.path.getsize(out) // 1024,
                                                  len(frames), sum(d for _, d in frames) / 1000))
@@ -481,7 +499,7 @@ def main():
     if args.from_frames:   # only a capture that finished: then just the GIF and the banner
         if not os.path.exists(os.path.join(FRAMES, 'complete')):
             raise SystemExit('FAIL no complete capture in temp/store-frames: run without --from-frames')
-        frames = [Image.open(os.path.join(FRAMES, '%02d.png' % (i + 1))).convert('RGB') for i in range(len(FACES))]
+        frames = [Image.open(os.path.join(FRAMES, '%02d.png' % (i + 1))).convert('RGB') for i in range(len(faces_for()))]
     else:
         url = config_url()
         log('settings page:', url)
@@ -497,7 +515,7 @@ def main():
             pebble('emu-distance', '5420')
             pebble('emu-calories', '386')
             pebble('emu-active-time', '54')
-            frames = asyncio.run(capture(url, zone))
+            frames = asyncio.run(capture(url, zone, faces_for()))
         finally:   # each undone on its own, also after a failure
             for undo in (('emu-set-time', time.strftime('%H:%M:%S')), ('emu-set-location', '--clear')):
                 try:
@@ -511,15 +529,16 @@ def main():
     tmp_banner = os.path.join(FRAMES, 'banner.png')
     banner(frames[BANNER], tmp_banner, args.name, args.jp)
     if not args.from_frames:
-        for n in os.listdir(SHOTS):   # this capture's set only
-            os.remove(os.path.join(SHOTS, n))
+        for n in os.listdir(SHOTS):   # this capture's set only (this model's)
+            if n.startswith(PLAT + '-'):
+                os.remove(os.path.join(SHOTS, n))
         for i, im in enumerate(frames):
-            im.save(os.path.join(SHOTS, 'emery-%02d.png' % (i + 1)))
+            im.save(os.path.join(SHOTS, '%s-%02d.png' % (PLAT, i + 1)))
         old = os.path.join(OUT, 'emery-themes.gif')
         if os.path.exists(old):
             os.remove(old)
-    gif(frames, os.path.join(OUT, 'emery-faces.gif'))
-    os.replace(tmp_banner, os.path.join(OUT, 'banner-emery.png'))
+    gif(frames, os.path.join(OUT, '%s-faces.gif' % PLAT))
+    os.replace(tmp_banner, os.path.join(OUT, 'banner-%s.png' % PLAT))
     for root, _, files in os.walk(OUT):
         for n in sorted(files):
             fp = os.path.join(root, n)

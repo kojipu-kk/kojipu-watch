@@ -173,6 +173,7 @@ void update_time(bool full) {
 // Average, lowest or highest heart rate since `start`, -1 when Health cannot say. PebbleOS
 // answers these only for a start at most 2 hours back, so the items cover the last 2 hours.
 static int hr_since(time_t start, time_t now, HealthAggregation a) {
+    if (!HAS_HR) return -1;
     if (!(health_service_metric_aggregate_averaged_accessible(HealthMetricHeartRateBPM, start, now, a,
             HealthServiceTimeScopeOnce) & HealthServiceAccessibilityMaskAvailable)) return -1;
     int v = (int)health_service_aggregate_averaged(HealthMetricHeartRateBPM, start, now, a, HealthServiceTimeScopeOnce);
@@ -262,7 +263,7 @@ void hello_phone(void *data) {
 }
 static int s_hr_drawn = -2;   // the bpm the face last drew (-2: none yet)
 void update_hr(void) {
-    if (!item_shown(IT_HR)) return;   // nothing to show it in
+    if (!HAS_HR || !item_shown(IT_HR)) return;   // no sensor, or nothing to show it in
 #if defined(PBL_HEALTH)
     // While live, prefer the RAW metric: the filtered one is documented as "at most
     // 15 minutes old", which is useless for a number meant to move as you watch it.

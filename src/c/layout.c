@@ -5,7 +5,11 @@
 char s_layout[SLOTS + 1] = LAYOUT_DEFAULT;
 // A compact time zone's index (0-5), or -1.
 int zone_k(int id) { return id == IT_ZONE1 ? 0 : id == IT_ZONE2 ? 1 : id >= IT_ZONE3 && id <= IT_ZONE6 ? 2 + id - IT_ZONE3 : -1; }
+#ifdef PBL_ROUND   // no heart rate sensor; the short top and bottom rows: the day, the battery
+uint8_t s_rows[MAX_ROWS][3] = { { IT_DAY, 0, 0 }, { IT_STEPS, IT_STATUS, 0 }, { IT_BATT, 0, 0 } };
+#else
 uint8_t s_rows[MAX_ROWS][3] = { { IT_DAY, IT_BADGE, IT_DATE }, { IT_HR, IT_STATUS, IT_BATT }, { IT_STEPS, 0, IT_DIST } };
+#endif
 static Layer *s_row_layer[MAX_ROWS];
 Layer *s_small_layer;
 int s_clock_item = 0;          // the item to the right of the small Main Clock (0 none)
@@ -24,21 +28,56 @@ void rows_dirty_if(bool (*has)(int id)) {
 bool is_hr_item(int id) { return id == IT_HR; }
 static int s_line[SLOTS + 1];            // y of each slot's top line; s_line[SLOTS] = bottom edge
 int line_y(int i) { return s_line[i]; }
+int s_slots = 8;
+bool s_row_short[MAX_ROWS];
+#ifdef PBL_ROUND
+static int isqrt(int n) {
+    if (n <= 0) return 0;
+    int x = n, y = (x + 1) / 2;
+    while (y < x) { x = y; y = (x + n / x) / 2; }
+    return x;
+}
+int rnd_half(int y) {
+    int d = y < RND_C ? RND_C - y : y - RND_C;
+    return d >= RND_R ? 0 : isqrt(RND_R * RND_R - d * d);
+}
+int s_cal_l = 0, s_cal_oy = 0, s_cal_y0 = 0, s_cal_y1 = 0;
+void row_box(int y0, int y1, int *x, int *w) {
+    int d0 = y0 < RND_C ? RND_C - y0 : y0 - RND_C, d1 = y1 < RND_C ? RND_C - y1 : y1 - RND_C;
+    int d = (d0 > d1 ? d0 : d1) - 3;   // the text never reaches the row's lines
+    int h = rnd_half(RND_C + (d > 0 ? d : 0));
+    *x = RND_C - h - 2; *w = 2 * h + 4;
+}
+#else
+void row_box(int y0, int y1, int *x, int *w) { (void)y0; (void)y1; *x = 0; *w = PBL_DISPLAY_WIDTH; }
+#endif
 static void compute_lines(void) {
     const char *t = strchr(s_layout, 'T');
     int shrink = t ? (int)(t - s_layout) + 1 : 0;   // second half of Big Time, else slot 0
+    s_slots = (int)strlen(s_layout);
+#ifdef PBL_ROUND
+    (void)shrink;
+    if (s_slots == 9) {   // the circle's top, the 7 full rows centred, the circle's bottom
+        s_line[0] = RND_C - RND_R;
+        for (int i = 1; i < 9; i++) s_line[i] = RND_C - 7 * SLOT_PITCH / 2 + (i - 1) * SLOT_PITCH;
+        s_line[9] = RND_C + RND_R;   // the circle's bottom point, as far below the centre as its top is above
+    } else {               // 8 rows centred, the circle's ends left out
+        for (int i = 0; i <= 8; i++) s_line[i] = RND_C - 4 * SLOT_PITCH + i * SLOT_PITCH;
+    }
+#else
     int y = 2;
     for (int i = 0; i < SLOTS; i++) { s_line[i] = y; y += SLOT_PITCH - (i == shrink ? 1 : 0); }
     s_line[SLOTS] = y;                               // 225
+#endif
 }
 // Quick View: the timeline peek covers the bottom of the screen. The rows it would cut are
 // hidden and the frame closes above it: s_cut is how many slots still show (all: SLOTS).
 int s_vis_bottom = 10000;          // the visible area's bottom (the screen's when nothing covers it)
-int s_cut = SLOTS;
+int s_cut = 8;
 void compute_cut(void) {
-    int c = SLOTS;
+    int c = s_slots;
     while (c > 0 && s_line[c] > s_vis_bottom) c--;   // a row stays when its inside fits (its bottom line may sit at the edge)
-    if (c > 0 && c < SLOTS && s_layout[c - 1] == 'T' && s_layout[c] == 'T') c--;   // never half the large time
+    if (c > 0 && c < s_slots && s_layout[c - 1] == 'T' && s_layout[c] == 'T') c--;   // never half the large time
     s_cut = c;
 }
 bool in_layout(char c) { return strchr(s_layout, c) != NULL; }
@@ -46,7 +85,7 @@ bool in_layout(char c) { return strchr(s_layout, c) != NULL; }
 bool item_shown(int id) {
     int k = 0;
     if (id == s_clock_item && in_layout('M')) return true;
-    for (int i = 0; i < SLOTS && k < MAX_ROWS; i++) {
+    for (int i = 0; i < s_slots && k < MAX_ROWS; i++) {
         if (s_layout[i] != 'H') continue;
         for (int j = 0; j < 3; j++) if (s_rows[k][j] == id) return true;
         k++;
@@ -67,9 +106,10 @@ static Layer *mk_layer(GRect frame, LayerUpdateProc proc, Layer *root) {
     return l;
 }
 bool layout_ok(const char *l) {
-    if (strlen(l) != SLOTS) return false;
+    int n = (int)strlen(l);
+    if (n != 8 && n != SLOTS) return false;   // round: 9 with the extra row
     int seen[128] = {0};
-    for (int i = 0; i < SLOTS; i++) {
+    for (int i = 0; i < n; i++) {
         char c = l[i];
         if (!strchr("TMLZWKHENX", c)) return false;
         seen[(int)c]++;
@@ -79,6 +119,7 @@ bool layout_ok(const char *l) {
     if (seen['M'] == 1) return seen['T'] == 0;              // one Main Clock: small,
     if (seen['T'] != 2) return false;                        // or big on 2 adjacent slots
     const char *t = strchr(l, 'T');
+    if (PBL_IF_ROUND_ELSE(l[0] == 'T' || l[n - 1] == 'T', false)) return false;   // too wide for the round's top and bottom rows
     return t[1] == 'T';
 }
 // Layouts from before time rows: the two city rows (1, 2) are time rows.
@@ -103,41 +144,57 @@ void apply_layout(void) {
     compute_lines();
     compute_cut();
     stop_mq_scroll();
-    Layer *root = window_get_root_layer(s_window);
-    int w = layer_get_bounds(root).size.w;
     Layer *all[] = { s_time_layer, s_small_layer, s_wx_layer, s_cal_layer, s_notif_layer, s_text_layer };
     for (unsigned k = 0; k < ARRAY_LENGTH(all); k++) layer_set_hidden(all[k], true);
-    for (int k = 0; k < MAX_ROWS; k++) layer_set_hidden(s_row_layer[k], true);
+    for (int k = 0; k < MAX_ROWS; k++) { layer_set_hidden(s_row_layer[k], true); s_row_short[k] = false; }
     for (int k = 0; k < MAX_Z; k++) layer_set_hidden(s_z_layer[k], true);
     for (int k = 0; k < MAX_W; k++) layer_set_hidden(s_w_layer[k], true);
     int row = 0, nz = 0, nw = 0;
     for (int i = 0; i < s_cut; i++) {   // rows under Quick View stay hidden
         int y = line_y(i), h = line_y(i + 1) - y;   // a slot's layer: its top line + inside
+        int x, w;
+        row_box(y, line_y(s_layout[i] == 'T' ? i + 2 : i + 1), &x, &w);
+#ifdef PBL_ROUND
+        // The short rows: a full row's height, its text just inside the line it shares with the
+        // next row in, where the circle is widest; the room is the circle's at the text's far edge.
+        if (s_slots == 9 && (i == 0 || i == 8)) {
+            h = SLOT_PITCH;
+            y = i == 0 ? line_y(1) - CAP_IN : line_y(8);   // as far from its inner line as any row's text
+            int hf = rnd_half(RND_C - CAP_D);
+            x = RND_C - hf - 2; w = 2 * hf + 4;
+        }
+#endif
         switch (s_layout[i]) {
             case 'T':
                 if (i > 0 && s_layout[i - 1] == 'T') break;            // second half
-                layer_set_frame(s_time_layer, GRect(0, y, w, line_y(i + 2) - y));
+                layer_set_frame(s_time_layer, GRect(x, y, w, line_y(i + 2) - y));
                 layer_set_hidden(s_time_layer, false);
                 break;
-            case 'L': layer_set_frame(s_wx_layer, GRect(8, y, w - 16, h)); layer_set_hidden(s_wx_layer, false); break;
-            case 'M': layer_set_frame(s_small_layer, GRect(8, y, w - 16, h)); layer_set_hidden(s_small_layer, false); break;
+            case 'L': layer_set_frame(s_wx_layer, GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_wx_layer, false); break;
+            case 'M': layer_set_frame(s_small_layer, GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_small_layer, false); break;
             case 'Z':
                 if (nz >= MAX_Z) break;
-                layer_set_frame(s_z_layer[nz], GRect(8, y, w - 16, h)); layer_set_hidden(s_z_layer[nz++], false);
+                layer_set_frame(s_z_layer[nz], GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_z_layer[nz++], false);
                 break;
             case 'W':
                 if (nw >= MAX_W) break;
-                layer_set_frame(s_w_layer[nw], GRect(8, y, w - 16, h)); layer_set_hidden(s_w_layer[nw++], false);
+                layer_set_frame(s_w_layer[nw], GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_w_layer[nw++], false);
                 break;
             case 'K':
-                layer_set_frame(s_cal_layer, GRect(0, y, w, h)); layer_set_hidden(s_cal_layer, false);
+#ifdef PBL_ROUND   // the whole width: its fill and its scrolling title reach the outline
+                layer_set_frame(s_cal_layer, GRect(0, y, PBL_DISPLAY_WIDTH, h)); s_cal_l = x; s_cal_oy = y; s_cal_y0 = line_y(i); s_cal_y1 = line_y(i + 1);
+#else
+                layer_set_frame(s_cal_layer, GRect(x, y, w, h));
+#endif
+                layer_set_hidden(s_cal_layer, false);
                 s_cal_edge = (i == 0) ? 1 : (i == s_cut - 1) ? 2 : 0;   // the last row shown (Quick View too) rounds its corners
                 break;
-            case 'N': layer_set_frame(s_notif_layer, GRect(8, y, w - 16, h)); layer_set_hidden(s_notif_layer, false); break;
-            case 'X': layer_set_frame(s_text_layer, GRect(8, y, w - 16, h)); layer_set_hidden(s_text_layer, false); break;
+            case 'N': layer_set_frame(s_notif_layer, GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_notif_layer, false); break;
+            case 'X': layer_set_frame(s_text_layer, GRect(x + 8, y, w - 16, h)); layer_set_hidden(s_text_layer, false); break;
             case 'H':
                 if (row >= MAX_ROWS) break;
-                layer_set_frame(s_row_layer[row], GRect(8, y, w - 16, h));
+                layer_set_frame(s_row_layer[row], GRect(x + 8, y, w - 16, h));
+                s_row_short[row] = PBL_IF_ROUND_ELSE(s_slots == 9 && (i == 0 || i == 8), false);
                 layer_set_hidden(s_row_layer[row++], false);
                 break;
             default: break;                                            // E: empty
