@@ -228,8 +228,9 @@ void update_health_from(bool force) {
                   : -1;
         s_steps_typ = typ > 0 ? typ : -1;
     }
-    s_dist_imperial = health_service_get_measurement_system_for_display(HealthMetricWalkedDistanceMeters)
+    bool imp = health_service_get_measurement_system_for_display(HealthMetricWalkedDistanceMeters)
                       == MeasurementSystemImperial;
+    if (imp != s_dist_imperial) { s_dist_imperial = imp; fit_dirty(); }   // KM or MI: the rows refit
     int now_v[] = { s_steps, s_dist_m, s_kcal, s_sleep_s, s_deep_s, s_active_s, s_hr_avg, s_hr_min, s_hr_max,
                     s_steps_typ, s_steps_day_typ, s_dist_imperial };
     if (!force && memcmp(was, now_v, sizeof(was)) == 0) return;   // nothing new: no redraw

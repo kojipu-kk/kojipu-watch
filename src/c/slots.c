@@ -572,8 +572,31 @@ static int s_fit_day = -1;
 void fit_dirty(void) { s_fit_gen++; if (!s_fit_gen) s_fit_gen = 1; }
 static struct { uint16_t gen; int16_t w; uint8_t it[3]; uint8_t form[3]; int16_t bw[3][FIT_FORMS]; } s_fit[MAX_ROWS];
 
+// An item showing "--" (or nothing) for want of its reading: it keeps its room for when one comes.
+static bool item_nodata(int id) {
+    switch (id) {
+    case IT_STEPS: case IT_STEPS_TYP: case IT_STEPS_GOAL: case IT_STEPS_LEFT: return s_steps < 0;
+    case IT_DIST: return s_dist_m < 0;
+    case IT_KCAL: return s_kcal < 0;
+    case IT_SLEEP: return s_sleep_s < 0;
+    case IT_DEEP: return s_deep_s < 0;
+    case IT_ACTIVE: return s_active_s < 0;
+    case IT_HR: return s_hr_bpm <= 0;
+    case IT_HR_AVG: return s_hr_avg < 0;
+    case IT_HR_RANGE: return s_hr_min <= 0 || s_hr_max <= 0;
+    case IT_AQI: return s_aqi < 0;
+    case IT_RAIN: return s_rain < 0;
+    case IT_SUN: return !s_wsun[0] && !s_wsun[2];
+    case IT_HILO: return s_wx_day < 0;
+    case IT_WX_ICON: case IT_WX_COND: case IT_WX_TEMP: case IT_WX_HERE: return s_temp_val <= NO_TEMP;
+    case IT_NOTIF: return s_notif_n < 0;
+    case IT_COUNTDOWN: return !s_cd_at;
+    default: return false;
+    }
+}
 static int item_now_w(int id, int form, GRect lb) {
     int w = item_draw_f(NULL, lb, id, 0, form);
+    if (item_nodata(id)) { int m = item_wmax(id, form); if (m > w) w = m; }   // "--" until its reading
     // Live ones widen during a Glance, while charging or in Do Not Disturb: their widest state.
     if (id == IT_BATT || id == IT_HR || id == IT_STATUS) { int m = item_wmax(id, form); if (m > w) w = m; }
     return w > 0 ? w : item_wmax(id, form);   // no data yet: its room
@@ -610,7 +633,7 @@ static void row_forms(int r, GRect lb, const uint8_t *it, uint8_t form[3]) {
         if (fi[j].w[0] > 0) fi[j].n = (uint8_t)n;
     }
     // the badge needs at least its icon and a little text
-    if (bi >= 0) { fi[bi].n = 1; fi[bi].w[0] = (int16_t)(badge_icon_w() + 3 + 2 * BD_MARGIN + 12); }
+    if (bi >= 0 && (badge_icon_w() || s_badge_txt[0])) { fi[bi].n = 1; fi[bi].w[0] = (int16_t)(badge_icon_w() + 3 + 2 * BD_MARGIN + 12); }   // an empty one takes no room
     fit_row(fi, W, 4, form);
     s_fit[r].gen = s_fit_gen; s_fit[r].w = (int16_t)W; memcpy(s_fit[r].it, it, 3); memcpy(s_fit[r].form, form, 3);
     for (int j = 0; j < 3; j++) for (int f = 0; f < FIT_FORMS; f++) s_fit[r].bw[j][f] = f < fi[j].n ? fi[j].w[f] : 0;

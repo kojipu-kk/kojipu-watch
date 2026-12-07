@@ -193,7 +193,12 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
 #endif
 
-    fit_dirty();   // settings, codes and labels may have changed the rows' widest content
+    {   // settings, codes and labels set the rows' widths; readings only grow a row's budget (slots.c)
+        const uint32_t SHAPE[] = { MESSAGE_KEY_OPTIONS, MESSAGE_KEY_LAYOUT, MESSAGE_KEY_ROWS, MESSAGE_KEY_TEXT,
+            MESSAGE_KEY_SZONES, MESSAGE_KEY_WROWS, MESSAGE_KEY_COUNT_LABEL, MESSAGE_KEY_BADGE_ICON,
+            MESSAGE_KEY_BADGE_TEXT, MESSAGE_KEY_CLOCK_ITEM };
+        for (unsigned i = 0; i < ARRAY_LENGTH(SHAPE); i++) if (dict_find(iter, SHAPE[i])) { fit_dirty(); break; }
+    }
 #if TT_FIXTURE
     // the text is the face's own setting (dev builds skip the block above, which holds it)
     if ((tp = dict_find(iter, MESSAGE_KEY_TEXT)) && tp->type == TUPLE_CSTRING)

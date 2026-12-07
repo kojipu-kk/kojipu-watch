@@ -19,6 +19,7 @@ class Mon:
         v = self.seq[self.i % len(self.seq) if self.cycle else min(self.i, len(self.seq) - 1)]; self.i += 1
         return img(v)
 class SA:
+    os.makedirs(os.path.join(REPO, 'temp'), exist_ok=True)   # gitignored: absent in a fresh checkout
     FRAMES = tempfile.mkdtemp(prefix='golden-self-', dir=os.path.join(REPO, 'temp'))
 
 fails = 0

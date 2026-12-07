@@ -967,10 +967,17 @@
   function clockItem() { return s.layout.indexOf('M') >= 0 ? s.clockItem || '' : ''; }
   var CLOCK_ROOM = 68;   // beside HH:MM and DND (or AM/PM)
   // The clock item's longest form that fits beside the small clock (-1: none does), as draw.c.
-  function clockForm(x) {
-    if (x === 'badge') return BADGE_MIN <= CLOCK_ROOM ? 0 : -1;
-    for (var f = 0; f < itemForms(x); f++) if (formW(x, f) <= CLOCK_ROOM) return f;
+  function clockForm(x, room) {
+    room = room === undefined ? CLOCK_ROOM : room;   // the picker: the room with AM/PM or DND beside the clock
+    if (x === 'badge') return BADGE_MIN <= room ? 0 : -1;
+    for (var f = 0; f < itemForms(x); f++) if (formW(x, f) <= room) return f;
     return -1;
+  }
+  // The preview's room beside the small clock, as draw.c: the row less the time, its tag and 4 px.
+  function clockRoomNow(sm, h12) {
+    var m = $('measure'), tag = 0;
+    if (h12) { m.innerHTML = span('f19', 'PM'); tag = 4 + Math.ceil(m.getBoundingClientRect().width); }
+    return geometry(s.layout).box(s.layout.indexOf('M')).w - 16 - monoW(24, sm) - tag - 4;
   }
   // Items a row may take by itself: not a city's (those ask for the city).
   function autoItems() { return items().filter(function (x) { return !compactRef(x); }); }
@@ -1032,8 +1039,8 @@
     return ROW_W;
   }
   // r: the row's index in s.slotRows (left out: the row itself is found there).
-  function fits(row, r) {
-    var w = row.reduce(function (a, x) { return a + (x === 'badge' ? Math.min(itemW(x), BADGE_MIN) : itemW(x)); }, 0) + GAP * (row.length - 1);
+  function fits(row, r) {   // at their shortest forms: the watch shortens long words to fit (fitRow)
+    var w = row.reduce(function (a, x) { return a + (x === 'badge' ? Math.min(itemW(x), BADGE_MIN) : formW(x, itemForms(x) - 1)); }, 0) + GAP * (row.length - 1);
     return w <= rowWidth(r === undefined ? s.slotRows.indexOf(row) : r);
   }
   // The battery as a number may not fit where its icon does: picking it there switches
@@ -1964,6 +1971,7 @@
   }
   // Each row as the watch fits it (fitRow): long words shorten first, then an item is left out.
   function fitSlotRows() {
+    widths = {};   // °F, km, battery style, another preset's places: measured fresh each time
     var crowded = [];
     Array.prototype.forEach.call($('face').querySelectorAll('.slotrow'), function (rowEl) {
       var r = +rowEl.getAttribute('data-row'), row = lmr((s.slotRows || [])[r] || []);
@@ -1971,7 +1979,7 @@
       var W = rowEl.parentNode.offsetWidth - 16, cut = false;
       var items = row.map(function (x) {
         if (!x) return null;
-        if (x === 'badge') return { w: [BADGE_MIN] };
+        if (x === 'badge') return s.badge.icon || s.badge.text ? { w: [BADGE_MIN] } : null;   // an empty one takes no room
         var w = [];
         for (var f = 0; f < itemForms(x); f++) w.push(formW(x, f));
         // a full date beside a year item: no "26" step (it would repeat the year)
@@ -2039,7 +2047,7 @@
       case 'M': {
         var sm = hm(21, 34, p).replace(/^ /, '');
         return mono(24, sm, h, 8, '', s.colonAccent ? 'acc' : '') + (p.h12 ? txt(19, 'PM', h, 'left:' + (8 + monoW(24, sm) + 4) + 'px', 'acc') : '') +
-          (clockItem() ? '<span style="top:0;right:8px;height:' + h + 'px;max-width:' + CLOCK_ROOM + 'px;display:flex;align-items:flex-start"><span style="position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap;max-width:100%">' + itemHTML(clockItem(), Math.max(0, clockForm(clockItem()))) + '</span></span>' : '');
+          (clockItem() ? '<span style="top:0;right:8px;height:' + h + 'px;max-width:' + Math.max(0, clockRoomNow(sm, p.h12)) + 'px;display:flex;align-items:flex-start"><span style="position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap;max-width:100%">' + (clockForm(clockItem(), clockRoomNow(sm, p.h12)) < 0 ? '' : itemHTML(clockItem(), clockForm(clockItem(), clockRoomNow(sm, p.h12)))) + '</span></span>' : '');
       }
       case 'Z': return s.timeRows[r] ? zoneRowHTML(s.timeRows[r], r, p, h) : '';
       // with the happy face on, the sample is a clear day so the face shows

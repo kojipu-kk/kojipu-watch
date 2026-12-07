@@ -912,6 +912,13 @@ var hrIDs = S.HR_ITEMS.map(function (x) { return S.ITEMS.indexOf(x) + 1; });
 check('the round watch gets the 9-row layout', rSet.ok && rDict.LAYOUT === nine.layout, JSON.stringify(rSet.errors) + ' ' + rDict.LAYOUT);
 check('and no heart rate item', rDict.ROWS && rDict.ROWS.slice(1).every(function (id) { return hrIDs.indexOf(id) < 0; }), JSON.stringify(rDict.ROWS));
 check('the saved face keeps what the page sent', storedFace().layout === nine.layout);
+// A face whose round top row holds a long name (2.1.0 sent the short one): the watch now gets the
+// long one and shortens it itself only when it does not fit.
+var capFace = copy(nine); capFace.slotRows[0] = ['fullDate'];
+sent = []; var capSet = ask({ type: 'set', settings: capFace, preset: rInfo.active });
+var capRows = (sent.filter(function (d) { return d.ROWS; })[0] || {}).ROWS || [];
+check('a long name in the round top row reaches the watch as itself', capSet.ok && capRows.indexOf(S.ITEMS.indexOf('fullDate') + 1) >= 0 &&
+  capRows.indexOf(S.ITEMS.indexOf('date') + 1) < 0, JSON.stringify(capSet.errors) + ' ' + JSON.stringify(capRows));
 delete Pebble.getActiveWatchInfo;
 listeners.ready();
 sent = []; ask({ type: 'set', settings: nine, preset: rInfo.active });
