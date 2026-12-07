@@ -234,6 +234,9 @@ void update_health_from(bool force) {
                     s_steps_typ, s_steps_day_typ, s_dist_imperial };
     if (!force && memcmp(was, now_v, sizeof(was)) == 0) return;   // nothing new: no redraw
 #endif
+#if TT_FIXTURE
+    fixture_health();
+#endif
     rows_dirty();
 }
 void update_health(void) { update_health_from(true); }
@@ -272,7 +275,9 @@ void update_hr(void) {
     if (v <= 0)    v = health_service_peek_current_value(HealthMetricHeartRateBPM);
     s_hr_bpm = (int)v;
 #endif
-#if TT_DEV_STATE == 8
+#if TT_FIXTURE
+    s_hr_bpm = 68;
+#elif TT_DEV_STATE == 8
     s_hr_bpm = 68 + (int)(time(NULL) / 2 % 4);   // the store GIF: the emulator has no reading in time
 #endif
     if (s_hr_bpm != s_hr_drawn) { s_hr_drawn = s_hr_bpm; rows_dirty_if(is_hr_item); }
@@ -288,6 +293,9 @@ void health_handler(HealthEventType event, void *context) {
 }
 void battery_callback(BatteryChargeState state) {
     s_battery_level = state.charge_percent;
+#if TT_FIXTURE
+    s_battery_level = 80;
+#endif
     reconfigure_soon();   // low power mode follows the level and the charger
     if (state.is_charging && s_hr_live) hr_live_set(false);   // plugged in: stop MEASURE
     rows_dirty();

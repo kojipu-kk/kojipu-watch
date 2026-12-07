@@ -193,6 +193,12 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
 #endif
 
+#if TT_FIXTURE
+    // the text is the face's own setting (dev builds skip the block above, which holds it)
+    if ((tp = dict_find(iter, MESSAGE_KEY_TEXT)) && tp->type == TUPLE_CSTRING)
+        pset_str(PK_TEXT, s_text, sizeof(s_text), tp->value->cstring);
+    fixture_apply();   // the phone's readings give way to the made-up ones
+#endif
     if (s_wx_layer) layer_mark_dirty(s_wx_layer);       // main label / weather may have changed
     rows_dirty();                                       // the badge from the config
     update_time(true);  // refresh zones (labels/temps) and re-render

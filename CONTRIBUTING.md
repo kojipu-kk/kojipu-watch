@@ -19,8 +19,10 @@ before you spend time on it.
 ## Pull requests
 
 1. Fork the repo and make your change on a branch.
-2. Run the phone-side tests: `node test/settings.test.js`, `node test/colors.test.js` and
-   `node test/tz.test.js`.
+2. Run the tests: `node test/settings.test.js`, `node test/colors.test.js`,
+   `node test/tz.test.js` and `node test/host.test.js` (the watch's SDK-free C code).
+   For a change to what the watch draws, run `tools/golden.sh ab`: it draws the same faces
+   with your change and without it in the emulator and lists every picture that differs.
 3. Build it (`tools/build.sh` or `pebble build`) and check it in the emulator
    (`tools/dev-run.sh`) or on a watch.
 4. After a font change, run `python3 tools/fontc.py build` and `python3 tools/embed-fonts.py`,

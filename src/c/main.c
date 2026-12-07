@@ -100,6 +100,9 @@ static void load_persist(void) {
     if (persist_exists(PK_NXT_T)) persist_read_string(PK_NXT_T, s_nxt_t, sizeof(s_nxt_t));
     if (persist_exists(PK_TMR_S)) s_tmr_s = persist_read_int(PK_TMR_S);
     if (persist_exists(PK_TMR_T)) persist_read_string(PK_TMR_T, s_tmr_t, sizeof(s_tmr_t));
+#if TT_FIXTURE
+    fixture_apply();
+#endif
     dev_inject_cal();   // no-op unless TT_DEV_STATE > 0
     vibe_baseline();    // don't buzz retroactively for the cached next event
 }
@@ -141,7 +144,7 @@ static void init(void) {
 #if TT_DEV_STATE == 9
     app_timer_register(9000, dev_cycle_tick, NULL);    // rotate through all modes
 #endif
-#if TT_DEV_STATE > 0 && !TT_STORE   // store builds: the title moves only in a Glance
+#if TT_DEV_STATE > 0 && !TT_STORE && !TT_FIXTURE   // store and fixture builds: the title moves only in a Glance
     app_timer_register(3000, dev_scroll_tick, NULL);   // auto-demo the title scroll
 #endif
 }

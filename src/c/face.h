@@ -5,6 +5,15 @@
 #include "icons.h"
 #include "dev.h"
 
+#if TT_FIXTURE   // the golden screenshot build: a still clock, made-up readings (fixture.c)
+time_t fixture_time(time_t *t);
+uint16_t fixture_time_ms(time_t *t, uint16_t *ms);
+void fixture_apply(void);
+void fixture_health(void);
+#define time(t) fixture_time(t)
+#define time_ms(t, ms) fixture_time_ms(t, ms)
+#endif
+
 // 1-4, 9-11, 18-20: retired per-city keys (PRG/TYO/CHI), never reuse
 #define PK_CUR_S     5
 #define PK_CUR_E     6
