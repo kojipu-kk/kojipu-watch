@@ -200,8 +200,10 @@ async def settle(sa, mon, what, before=None, min_s=6.0, max_s=60.0):
         last = b
         if b != before and still >= 6 and time.time() - t0 >= min_s:   # the still picture is a new one
             return im
-    if not changed or last == before:
+    if not changed:
         raise SystemExit('FAIL %s: the display never changed (the face or build did not arrive)' % what)
+    if last == before:
+        raise SystemExit('FAIL %s: the display went back to the earlier picture (the face did not stay)' % what)
     raise SystemExit('FAIL %s: the display did not hold still within %d s' % (what, max_s))
 
 

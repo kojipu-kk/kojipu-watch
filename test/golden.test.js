@@ -1,0 +1,8 @@
+#!/usr/bin/env node
+// The golden screenshot runner's own guards (tools/golden.py), without an emulator: test/golden_self.py.
+//
+// Run: node test/golden.test.js
+var cp = require('child_process'), path = require('path');
+var r = cp.spawnSync('python3', [path.join(__dirname, 'golden_self.py')], { encoding: 'utf8' });
+process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
+process.exit(r.status === 0 ? 0 : 1);
