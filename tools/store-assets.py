@@ -80,6 +80,8 @@ def day_zone():
 
 def pebble(*args, tz=None):
     env = dict(os.environ, TZ=tz) if tz else None   # emu-set-time takes the zone from TZ
+    if args and args[0].startswith('emu-') and '--emulator' not in args:
+        args = (*args, '--emulator', PLAT)   # this model's, also while another one runs
     r = subprocess.run(['pebble', *args], capture_output=True, text=True, timeout=120, env=env)
     if r.returncode:
         raise SystemExit('FAIL pebble %s: %s' % (' '.join(args), (r.stderr or r.stdout).strip()[-400:]))

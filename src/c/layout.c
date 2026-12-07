@@ -93,6 +93,9 @@ bool item_shown(int id) {
     return false;
 }
 static Layer *s_frame_layer;
+#ifdef PBL_ROUND
+static Layer *s_edge_layer;   // on top: cuts along the circle what the rows draw past it
+#endif
 Layer *s_wx_layer;
 Layer *s_z_layer[MAX_Z];
 Layer *s_w_layer[MAX_W];
@@ -237,6 +240,16 @@ void window_load(Window *window) {
     s_text_layer  = mk_layer(GRect(8, 169, w - 16, 28), text_update_proc, root);
     LayerUpdateProc row_procs[MAX_ROWS] = { row0_proc, row1_proc, row2_proc, row3_proc, row4_proc, row5_proc, row6_proc };
     for (int i = 0; i < MAX_ROWS; i++) s_row_layer[i] = mk_layer(GRect(8, 197, w - 16, 28), row_procs[i], root);
+#ifdef PBL_ROUND
+    // A row's box is the circle's width at its narrower line: content that runs past it (the
+    // seconds beside the large time, a scrolling text) is cut by the circle instead (edge layer).
+    Layer *open[] = { s_time_layer, s_small_layer, s_wx_layer, s_cal_layer, s_notif_layer, s_text_layer };
+    for (unsigned k = 0; k < ARRAY_LENGTH(open); k++) layer_set_clips(open[k], false);
+    for (int i = 0; i < MAX_Z; i++) layer_set_clips(s_z_layer[i], false);
+    for (int i = 0; i < MAX_W; i++) layer_set_clips(s_w_layer[i], false);
+    for (int i = 0; i < MAX_ROWS; i++) layer_set_clips(s_row_layer[i], false);
+    s_edge_layer = mk_layer(b, edge_update_proc, root);
+#endif
     apply_layout();                  // move everything into the slots of s_layout
 
     update_time(true);
@@ -245,6 +258,9 @@ void window_load(Window *window) {
 }
 void window_unload(Window *window) {
     layer_destroy(s_frame_layer);
+#ifdef PBL_ROUND
+    layer_destroy(s_edge_layer);
+#endif
     if (s_colon_timer) { app_timer_cancel(s_colon_timer); s_colon_timer = NULL; }
     if (s_health_timer) { app_timer_cancel(s_health_timer); s_health_timer = NULL; }
     if (s_pulse_timer) { app_timer_cancel(s_pulse_timer); s_pulse_timer = NULL; }

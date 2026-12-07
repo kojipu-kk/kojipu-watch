@@ -70,6 +70,35 @@ static bool rain_warns(void) {
 #endif
     return s_rain_at && time(NULL) < s_rain_at + 3600 && s_rain > 0 && s_cond_buf[0] && s_temp_val > NO_TEMP;
 }
+#ifdef PBL_ROUND
+// The outline's two sides from the top line down to bot, point to point.
+static void outline_sides(GContext *ctx, int bot) {
+    int py = line_y(0), ph = rnd_half(py);
+    for (int y = py + 1; y <= bot; y++) {
+        int h = rnd_half(y);
+        graphics_draw_line(ctx, GPoint(RND_C - ph, py), GPoint(RND_C - h, y));
+        graphics_draw_line(ctx, GPoint(RND_C + ph - 1, py), GPoint(RND_C + h - 1, y));
+        py = y; ph = h;
+    }
+}
+// Round: the rows do not clip at their own boxes (layout.c window_load), so whatever runs out of
+// room (the seconds, a scrolling text) is cut here, on top of everything: the background past the
+// circle, then the outline's sides again. A cut follows the circle, never a straight line.
+void edge_update_proc(Layer *layer, GContext *ctx) {
+    if (s_cut <= 0) return;
+    int w = layer_get_bounds(layer).size.w;
+    int bot = line_y(s_cut) < s_vis_bottom - 1 ? line_y(s_cut) : s_vis_bottom - 1;
+    graphics_context_set_stroke_width(ctx, 1);
+    graphics_context_set_stroke_color(ctx, s_bg);
+    for (int y = line_y(0); y <= bot; y++) {
+        int h = rnd_half(y);
+        if (RND_C - h > 0) graphics_draw_line(ctx, GPoint(0, y), GPoint(RND_C - h - 1, y));
+        if (RND_C + h < w) graphics_draw_line(ctx, GPoint(RND_C + h, y), GPoint(w - 1, y));
+    }
+    graphics_context_set_stroke_color(ctx, s_fg);
+    outline_sides(ctx, bot);
+}
+#endif
 void frame_update_proc(Layer *layer, GContext *ctx) {
     GRect b = layer_get_bounds(layer);
     graphics_context_set_stroke_color(ctx, s_fg);
@@ -81,13 +110,7 @@ void frame_update_proc(Layer *layer, GContext *ctx) {
 #ifdef PBL_ROUND
     // The outline's two sides from the top line to the bottom one, point to point; the row
     // lines (and the top and bottom) run from side to side.
-    int py = line_y(0), ph = rnd_half(py);
-    for (int y = py + 1; y <= bot; y++) {
-        int h = rnd_half(y);
-        graphics_draw_line(ctx, GPoint(RND_C - ph, py), GPoint(RND_C - h, y));
-        graphics_draw_line(ctx, GPoint(RND_C + ph - 1, py), GPoint(RND_C + h - 1, y));
-        py = y; ph = h;
-    }
+    // the sides: drawn on top, by the edge layer (once: a second pass would darken their anti-aliased pixels)
     bool full = s_slots == 9;   // the extra row: the first line and a full last one are the circle's ends
     for (int i = full ? 1 : 0; i <= s_cut; i++) {
         if (i > 0 && i < s_cut && s_layout[i - 1] == 'T' && s_layout[i] == 'T') continue;
@@ -212,8 +235,13 @@ void mq_draw(GContext *ctx, GRect lb, int k, const char *s, GFont f, GColor col,
     if (w <= room) return;
     int y = lb.size.h / 2 - 10;   // the text's height only: the row's line stays
     graphics_context_set_fill_color(ctx, s_bg);
+#ifdef PBL_ROUND   // the row does not clip at its box: a cut inside it reaches past the box (the circle cuts at its ends)
+    if (x > 0) graphics_fill_rect(ctx, GRect(x - RND_C * 2, y, RND_C * 2, 20), 0, GCornerNone);
+    if (x + room < lb.size.w) graphics_fill_rect(ctx, GRect(x + room, y, RND_C * 2, 20), 0, GCornerNone);
+#else
     if (x > 0) graphics_fill_rect(ctx, GRect(0, y, x, 20), 0, GCornerNone);
     if (x + room < lb.size.w) graphics_fill_rect(ctx, GRect(x + room, y, lb.size.w - x - room, 20), 0, GCornerNone);
+#endif
 }
 // The temperature always shows whole at the right; the condition takes the room before it.
 static void wx_line(GContext *ctx, GRect lb, int k, int x, const char *cond, int temp) {

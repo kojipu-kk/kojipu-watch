@@ -230,6 +230,7 @@ extern char s_cur_t[40];
 extern int s_tmr_s;
 extern char s_tmr_t[40];
 void frame_update_proc(Layer *layer, GContext *ctx);
+void edge_update_proc(Layer *layer, GContext *ctx);   // round only: the cut along the circle, on top
 #if TT_DEV_STATE == 10
 extern const char *s_dev_icon;
 #endif
