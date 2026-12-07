@@ -643,7 +643,8 @@ void row_draw(Layer *layer, GContext *ctx, int r) {
     if (wm > gr - gl) wm = 0;   // never over a neighbour (a value wider than its widest content)
     // +1 for the badge: widths are advances, so its ink would sit 1 px left of centre
     int xs[3] = { 0, gl + (gr - gl - wm) / 2 + (bi == 1 ? 1 : 0), xr }, ws[3] = { wl, wm, wr };
-    if (s_row_short[r]) {   // a short row: what fits, side by side, centred
+    int shown = (ws[0] > 0) + (ws[1] > 0) + (ws[2] > 0);
+    if (s_row_short[r] == 1 || (s_row_short[r] == 2 && shown == 1)) {   // the 9 rows' caps, or a lone item in the first or last of 8: centred
         int tot = 0;
         for (int j = 0; j < 3; j++) if (ws[j]) tot += (tot ? 4 : 0) + ws[j];
         int x = (W - tot) / 2;

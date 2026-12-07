@@ -29,7 +29,7 @@ bool is_hr_item(int id) { return id == IT_HR; }
 static int s_line[SLOTS + 1];            // y of each slot's top line; s_line[SLOTS] = bottom edge
 int line_y(int i) { return s_line[i]; }
 int s_slots = 8;
-bool s_row_short[MAX_ROWS];
+uint8_t s_row_short[MAX_ROWS];   // round: 1 always centred (9 rows' caps), 2 when a slot shows nothing
 #ifdef PBL_ROUND
 static int isqrt(int n) {
     if (n <= 0) return 0;
@@ -151,7 +151,7 @@ void apply_layout(void) {
     stop_mq_scroll();
     Layer *all[] = { s_time_layer, s_small_layer, s_wx_layer, s_cal_layer, s_notif_layer, s_text_layer };
     for (unsigned k = 0; k < ARRAY_LENGTH(all); k++) layer_set_hidden(all[k], true);
-    for (int k = 0; k < MAX_ROWS; k++) { layer_set_hidden(s_row_layer[k], true); s_row_short[k] = false; }
+    for (int k = 0; k < MAX_ROWS; k++) { layer_set_hidden(s_row_layer[k], true); s_row_short[k] = 0; }
     for (int k = 0; k < MAX_Z; k++) layer_set_hidden(s_z_layer[k], true);
     for (int k = 0; k < MAX_W; k++) layer_set_hidden(s_w_layer[k], true);
     int row = 0, nz = 0, nw = 0;
@@ -199,7 +199,8 @@ void apply_layout(void) {
             case 'H':
                 if (row >= MAX_ROWS) break;
                 layer_set_frame(s_row_layer[row], GRect(x + 8, y, w - 16, h));
-                s_row_short[row] = PBL_IF_ROUND_ELSE(s_slots == 9 && (i == 0 || i == 8), false);
+                // round: the 9 rows' caps centre what they show; the first and last of 8 a lone item (Simon)
+                s_row_short[row] = PBL_IF_ROUND_ELSE(i == 0 || i == s_slots - 1 ? (s_slots == 9 ? 1 : 2) : 0, 0);
                 layer_set_hidden(s_row_layer[row++], false);
                 break;
             default: break;                                            // E: empty

@@ -966,6 +966,12 @@
   // The item to the right of the small Main Clock ('' none, and with the large one).
   function clockItem() { return s.layout.indexOf('M') >= 0 ? s.clockItem || '' : ''; }
   var CLOCK_ROOM = 68;   // beside HH:MM and DND (or AM/PM)
+  // The clock item's longest form that fits beside the small clock (-1: none does), as draw.c.
+  function clockForm(x) {
+    if (x === 'badge') return BADGE_MIN <= CLOCK_ROOM ? 0 : -1;
+    for (var f = 0; f < itemForms(x); f++) if (formW(x, f) <= CLOCK_ROOM) return f;
+    return -1;
+  }
   // Items a row may take by itself: not a city's (those ask for the city).
   function autoItems() { return items().filter(function (x) { return !compactRef(x); }); }
   // The menus' order, by topic ('+zone' and '+place': a city's time or weather).
@@ -1535,7 +1541,7 @@
     sel.setAttribute('aria-label', t('mainMode') + ': ' + t('clockRight'));
     var none = el('option', '', t('slotItems')['']); none.value = ''; sel.appendChild(none);
     autoItems().forEach(function (x) {
-      if (x !== cur && (usedItems().indexOf(x) >= 0 || (x === 'badge' ? BADGE_MIN : itemW(x)) > CLOCK_ROOM)) return;
+      if (x !== cur && (usedItems().indexOf(x) >= 0 || clockForm(x) < 0)) return;
       list.push([x, itemLabel(x)]);
     });
     fillGrouped(sel, list);
@@ -1828,7 +1834,44 @@
     return '<span style="top:' + topFor(19, h) + 'px;right:8px">' + span('f19 acc', n + '°') + span('f19', p.f ? 'F' : 'C') + '</span>';
   }
   // A slot row: left and right at the edges, the middle centred in the space between, like row_draw().
-  function itemHTML(x) {
+  // ---- fitting a slot row, as the watch does (src/c/fit.c; test/fit.test.js checks this copy) ----
+  // FIT-BEGIN
+  // items: [{ w: [widths of its forms, widest first] } or null]; returns each one's form, or -1: left out.
+  function fitRow(items, room, gap) {
+    var form = items.map(function (it) { return it && it.w.length ? 0 : -1; });
+    function width(f) {
+      var w = 0, n = 0;
+      for (var j = 0; j < 3; j++) if (f[j] >= 0) { w += items[j].w[Math.min(f[j], items[j].w.length - 1)]; n++; }
+      return n ? w + gap * (n - 1) : 0;
+    }
+    while (width(form) > room) {
+      var pick = -1, widest = -1, order = [1, 2, 0];
+      for (var k = 0; k < 3; k++) {
+        var j = order[k];
+        if (form[j] < 0 || form[j] + 1 >= items[j].w.length) continue;
+        if (items[j].w[form[j]] > widest) { widest = items[j].w[form[j]]; pick = j; }
+      }
+      if (pick >= 0) { form[pick]++; continue; }
+      if (form[2] >= 0 && form[0] >= 0 && width([form[0], -1, form[2]]) > room) form[2] = -1;
+      else if (form[1] >= 0) form[1] = -1;
+      else break;
+      for (var q = 0; q < 3; q++) if (form[q] >= 0) form[q] = 0;   // the others get their long forms back
+    }
+    return form;
+  }
+  // FIT-END
+  // How many forms an item has (the watch's item_forms): its long one first.
+  function itemForms(x) {
+    switch (x) {
+      case 'fullDate': return 3;
+      case 'dayLong': case 'monthLong': case 'isoDate': case 'weatherCond': case 'weatherHere': case 'hiLo':
+      case 'place1': case 'place2': case 'place3': case 'place4': return 2;
+      case 'countdown': return s.countdown.label ? 2 : 1;
+      default: return 1;
+    }
+  }
+  function itemHTML(x, form) {
+    form = form || 0;
     function lv(label, val, icon) {   // accent label, 4 px, value (an icon label sits 1 px lower)
       return span('f24 acc', label, icon ? 'position:relative;top:1px' : '') + span('f24', val, 'margin-left:4px');
     }
@@ -1843,17 +1886,17 @@
         return '<span class="badge" style="display:inline-flex;max-width:100%;clip-path:inset(-20px 0);align-items:flex-start">' +
           (s.badge.icon ? span('f24 acc', (info.glyphs || {})[s.badge.icon] || '', 'position:relative;top:1px;flex:none') : '') +
           (s.badge.text ? span('f14', s.badge.text, 'position:relative;top:' + (topFor(14, 27) - 1 - topFor(24, 27)) + 'px;overflow:hidden;white-space:nowrap;min-width:0' + (s.badge.icon ? ';margin-left:3px' : '')) : '') + '</span>';
-      case 'dayLong': return span('f24', 'SUNDAY');
+      case 'dayLong': return span('f24', form ? 'SUN' : 'SUNDAY');
       case 'month': return span('f24', 'NOV');
-      case 'monthLong': return span('f24', 'NOVEMBER');
+      case 'monthLong': return span('f24', form ? 'NOV' : 'NOVEMBER');
       case 'dayNum': return span('f24', '29');
       case 'week': return span('f24 acc', 'W') + span('f24', '48', 'margin-left:2px');
       case 'year': return span('f24', '2026');
-      case 'fullDate': return span('f24', prefs().md ? 'NOV 29 2026' : '29 NOV 2026');
-      case 'isoDate': return span('f24', '2026') + span('f24 acc', '-') + span('f24', '11') + span('f24 acc', '-') + span('f24', '29');
+      case 'fullDate': { var yr = ['2026', '26', ''][form]; return span('f24', (prefs().md ? 'NOV 29' : '29 NOV') + (yr ? ' ' + yr : '')); }
+      case 'isoDate': return (form ? '' : span('f24', '2026') + span('f24 acc', '-')) + span('f24', '11') + span('f24 acc', '-') + span('f24', '29');
       case 'weatherIcon': return span('f24 acc', s.weatherItems.happyClear ? GLYPH.happy : GLYPH.sun);
       // the 19 px text sits where the weather row puts it (its own centring, not the 24 px baseline)
-      case 'weatherCond': return span('f24 acc', s.weatherItems.happyClear ? GLYPH.happy : GLYPH.sun) + span('f19', 'Clear', 'margin-left:4px;vertical-align:top;position:relative;top:' + (topFor(19, 27) - 1 - topFor(24, 27)) + 'px');
+      case 'weatherCond': return span('f24 acc', s.weatherItems.happyClear ? GLYPH.happy : GLYPH.sun) + (form ? '' : span('f19', 'Clear', 'margin-left:4px;vertical-align:top;position:relative;top:' + (topFor(19, 27) - 1 - topFor(24, 27)) + 'px'));
       case 'temperature': return '<span style="vertical-align:top;position:relative;top:' + (topFor(19, 27) - 1 - topFor(24, 27)) + 'px">' + span('f19 acc', (prefs().f ? 70 : 21) + '°') + span('f19', prefs().f ? 'F' : 'C') + '</span>';
       case 'sun': {   // the sunrise icon (or SR), then the time with its colon like the other times
         var st = hm(6, 42, prefs()).replace(/^ /, '').split(':');
@@ -1861,7 +1904,7 @@
           span('f24', st[0], 'margin-left:4px') + span('f24' + (s.colonAccent ? ' acc' : ''), ':') + span('f24', st[1]);
       }
       case 'rain': return iconOn('rain') ? lv('\uE006', '70%', true) : lv('RN', '70%');
-      case 'hiLo': return span('f24', (prefs().f ? 54 : 12) + '°') + span('f24 acc', '/') + span('f24', (prefs().f ? 39 : 4) + '°');
+      case 'hiLo': return span('f24', (prefs().f ? 54 : 12) + '°') + (form ? '' : span('f24 acc', '/') + span('f24', (prefs().f ? 39 : 4) + '°'));
       case 'aqi': return lv('AQ', s.aqi === 'us' ? '42' : '18');
       case 'zone1': case 'zone2': case 'zone3': case 'zone4': case 'zone5': case 'zone6': {
         // sample hours with two digits in 12 and 24 h (digits are fixed-width): the widest a zone gets
@@ -1874,17 +1917,17 @@
       case 'place1': case 'place2': case 'place3': case 'place4': {   // code (small, like a compact time), icon, temperature
         var pi = s.placeItems[+x.charAt(5) - 1], up = 'vertical-align:top;position:relative;top:' + (topFor(19, 27) - 1 - topFor(24, 27)) + 'px';
         var code = span('f14 acc', pi.code, 'vertical-align:top;position:relative;top:' + (topFor(14, 27) - 1 - topFor(24, 27)) + 'px');
-        return code + span('f24', pi.happyClear ? GLYPH.happy : GLYPH.sun, 'margin-left:3px') +
+        return code + (form ? '' : span('f24', pi.happyClear ? GLYPH.happy : GLYPH.sun, 'margin-left:3px')) +
           '<span style="margin-left:3px;' + up + '">' + span('f19 acc', (prefs().f ? 54 : 12) + '°') + span('f19', prefs().f ? 'F' : 'C') + '</span>';
       }
       case 'notifications': return lv(GLYPH.bell, '3', true);
       case 'text': return s.text ? span('f24', s.text) : '';
       case 'meeting': { var mt = hm(10, 0, prefs()).replace(/^ /, '').split(':');   // the accent colon on: its colon inverted
         return span('f24 acc', mt[0]) + span('f24' + (s.colonAccent ? '' : ' acc'), ':') + span('f24 acc', mt[1]); }
-      case 'weatherHere':   // icon and temperature
-        return span('f24 acc', s.weatherItems.happyClear ? GLYPH.happy : GLYPH.sun) + '<span style="margin-left:3px;vertical-align:top;position:relative;top:' +
+      case 'weatherHere':   // icon and temperature (form 1: the temperature only)
+        return (form ? '' : span('f24 acc', s.weatherItems.happyClear ? GLYPH.happy : GLYPH.sun)) + '<span style="' + (form ? '' : 'margin-left:3px;') + 'vertical-align:top;position:relative;top:' +
           (topFor(19, 27) - 1 - topFor(24, 27)) + 'px">' + span('f19 acc', (prefs().f ? 70 : 21) + '°') + span('f19', prefs().f ? 'F' : 'C') + '</span>';
-      case 'countdown': return s.countdown.label ? lv(s.countdown.label, '12D') : span('f24', '12D');
+      case 'countdown': return s.countdown.label && !form ? lv(s.countdown.label, '12D') : span('f24', '12D');
       case 'stepsGoal': return lv('\uE00E', '64%', true);
       case 'stepsLeft': return lv('\uE00E', '-3520', true);
       case 'heartRate': return iconOn('heartRate') ? lv(GLYPH.heartBig, '64') : lv('HR', '64');
@@ -1913,15 +1956,42 @@
       '<span' + (row[1] ? '' : ' data-empty="1"') + ' style="display:flex;justify-content:center;' + (row[1] === 'badge' ? 'flex:1;min-width:0;padding:0 5px' : row[0] === 'badge' || row[2] === 'badge' ? 'flex:1 0 auto' : 'flex:1;min-width:0') + '"><span data-pos="1" style="' + top + (row[1] === 'badge' ? ';max-width:100%;clip-path:inset(-20px 0);margin-left:1px' : '') + '">' + itemHTML(row[1]) + '</span></span>' +
       '<span data-pos="2"' + (row[2] ? '' : ' data-empty="1"') + ' style="' + top + side(2) + '">' + itemHTML(row[2]) + '</span></span>';
   }
+  // An item's width in one of its forms, with the preview's sample values.
+  function formW(x, f) {
+    var k = x + '|' + f;
+    if (widths[k] === undefined) { var m = $('measure'); m.innerHTML = itemHTML(x, f); widths[k] = Math.ceil(m.getBoundingClientRect().width); }
+    return widths[k];
+  }
+  // Each row as the watch fits it (fitRow): long words shorten first, then an item is left out.
   function fitSlotRows() {
     var crowded = [];
     Array.prototype.forEach.call($('face').querySelectorAll('.slotrow'), function (rowEl) {
+      var r = +rowEl.getAttribute('data-row'), row = lmr((s.slotRows || [])[r] || []);
       var p = [0, 1, 2].map(function (i) { return rowEl.querySelector('[data-pos="' + i + '"]'); });
-      var w = p.map(function (x) { return x.offsetWidth; }), W = rowEl.parentNode.offsetWidth - 16, cut = false;
-      if (w[0] && w[2] && w[0] + w[2] + 4 > W) { p[2].style.visibility = 'hidden'; w[2] = 0; cut = true; }
-      var badge = p[1].querySelector('.badge');   // the badge clips instead (and scrolls on the watch)
-      if (!badge && w[1] && w[1] > W - (w[0] ? w[0] + 4 : 0) - (w[2] ? w[2] + 4 : 0)) { p[1].style.visibility = 'hidden'; cut = true; }
-      if (cut) crowded.push(+rowEl.getAttribute('data-row') + 1);
+      var W = rowEl.parentNode.offsetWidth - 16, cut = false;
+      var items = row.map(function (x) {
+        if (!x) return null;
+        if (x === 'badge') return { w: [BADGE_MIN] };
+        var w = [];
+        for (var f = 0; f < itemForms(x); f++) w.push(formW(x, f));
+        // a full date beside a year item: no "26" step (it would repeat the year)
+        if (x === 'fullDate' && row.indexOf('year') >= 0) w[1] = w[0];
+        return w[0] > 0 ? { w: w } : null;
+      });
+      var form = fitRow(items, W, 4), shown = 0;
+      for (var i = 0; i < 3; i++) {
+        if (!row[i]) continue;
+        if (form[i] < 0) {   // left out: its box stays (the middle's keeps the sides apart), empty
+          p[i].innerHTML = ''; p[i].setAttribute('data-empty', '1');
+          if (i === 1) p[1].parentNode.setAttribute('data-empty', '1');
+          cut = cut || !!items[i]; continue;
+        }
+        shown++;
+        if (form[i] > 0) p[i].innerHTML = itemHTML(row[i], form[i]);
+      }
+      // the round's first or last row centres a lone item (two stay at the edges)
+      if (rowEl.parentNode.getAttribute('data-edge') && shown === 1) rowEl.parentNode.classList.add('short');
+      if (cut) crowded.push(r + 1);
     });
     var note = $('rowsNote');
     note.hidden = !crowded.length;
@@ -1969,7 +2039,7 @@
       case 'M': {
         var sm = hm(21, 34, p).replace(/^ /, '');
         return mono(24, sm, h, 8, '', s.colonAccent ? 'acc' : '') + (p.h12 ? txt(19, 'PM', h, 'left:' + (8 + monoW(24, sm) + 4) + 'px', 'acc') : '') +
-          (clockItem() ? '<span style="top:0;right:8px;height:' + h + 'px;max-width:' + CLOCK_ROOM + 'px;display:flex;align-items:flex-start"><span style="position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap;max-width:100%">' + itemHTML(clockItem()) + '</span></span>' : '');
+          (clockItem() ? '<span style="top:0;right:8px;height:' + h + 'px;max-width:' + CLOCK_ROOM + 'px;display:flex;align-items:flex-start"><span style="position:relative;top:' + topFor(24, h) + 'px;white-space:nowrap;max-width:100%">' + itemHTML(clockItem(), Math.max(0, clockForm(clockItem()))) + '</span></span>' : '');
       }
       case 'Z': return s.timeRows[r] ? zoneRowHTML(s.timeRows[r], r, p, h) : '';
       // with the happy face on, the sample is a clear day so the face shows
@@ -2040,7 +2110,8 @@
       var nudge = l[i] === 'K' ? 0 : 1;
       var k = (l[i] === 'Z' || l[i] === 'W') ? l.slice(0, i).split(l[i]).length - 1 : rowCount(l.slice(0, i));
       var short = g.round && n === 9 && (i === 0 || i === 8);
-      html += '<div class="row' + (short ? ' short' : '') + '" style="top:' + (b.top + nudge) + 'px;height:' + b.h + 'px;left:' + b.x + 'px;right:auto;width:' + b.w + 'px">' + rowHTML(l[i], p, b.h, k) + '</div>';
+      var edge = g.round && n !== 9 && (i === 0 || i === n - 1);   // centres a lone item
+      html += '<div class="row' + (short ? ' short' : '') + '"' + (edge ? ' data-edge="1"' : '') + ' style="top:' + (b.top + nudge) + 'px;height:' + b.h + 'px;left:' + b.x + 'px;right:auto;width:' + b.w + 'px">' + rowHTML(l[i], p, b.h, k) + '</div>';
     }
     face.innerHTML = html;
     fitSlotRows();
@@ -2780,20 +2851,6 @@
     if (l.slice(-2) === 'TT') return l.slice(0, -3) + 'TT' + l[l.length - 3];
     return l;
   }
-  // The round watch's short rows (the first and last of 9) show a long name short, as settings.js does.
-  var SHORT_NAMES = { dayLong: 'day', monthLong: 'month', fullDate: 'date' };
-  function shortNames(l, rows) {
-    if (l.length !== 9) return rows;
-    rows = rows.map(function (r) { return r.slice(); });
-    var all = [].concat.apply([], rows);
-    [0, 8].forEach(function (i) {
-      if (l[i] !== 'H') return;
-      var r = rows[l.slice(0, i).split('H').length - 1];
-      if (!r) return;
-      for (var j = 0; j < r.length; j++) if (SHORT_NAMES[r[j]] && all.indexOf(SHORT_NAMES[r[j]]) < 0) { all.push(SHORT_NAMES[r[j]]); r[j] = SHORT_NAMES[r[j]]; }
-    });
-    return rows;
-  }
   // Standalone items for a row that needs one (settings.js FREE_ITEMS): the first not shown yet.
   var FREE_ITEMS = ['battery', 'status', 'date', 'day', 'month', 'week', 'year', 'dayNum', 'dayLong', 'monthLong',
                     'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];
@@ -2810,7 +2867,6 @@
       n.layout = l.slice(0, i) + l.slice(i + 1);
     }
     if (m.round) n.layout = clockInward(n.layout);
-    if (m.round) n.slotRows = shortNames(n.layout, n.slotRows || []);
     if (!m.heartRate) {
       var used = [].concat.apply([], n.slotRows || []).concat(n.clockItem ? [n.clockItem] : []);
       var swap = function (x) {

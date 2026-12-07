@@ -417,7 +417,7 @@ void rows_dirty_if(bool (*has)(int id));
 bool is_hr_item(int id);
 int line_y(int i);
 extern int s_slots;
-extern bool s_row_short[MAX_ROWS];           // a slot row in one of the round watch's short rows: centred                          // the layout's slots: 8, or 9 on the round watch's extra row
+extern uint8_t s_row_short[MAX_ROWS];   // round: 1 the 9 rows' caps (always centred), 2 the first or last of 8 (a lone item centred)
 // The box a row's content sits in, between the frame's sides: x and width as the Time 2's full
 // width (0, 200) with its frame lines at x + 2 and x + w - 3. Round: the circle's width at the
 // row's narrower edge, so content keeps clear of the outline.

@@ -360,22 +360,6 @@ function normalize(s) {
 }
 function merge(a, b) { var o = clone(a); Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
 
-// The round watch's short rows (the first and last of 9) are too narrow for a long name: a slot
-// row there shows the short one ("MON", not "MONDAY"), unless the face already shows it.
-var SHORT_NAMES = { dayLong: 'day', monthLong: 'month', fullDate: 'date' };
-function shortNames(l, rows) {
-  if (l.length !== 9) return rows;
-  rows = rows.map(function (r) { return r.slice(); });
-  var all = [].concat.apply([], rows);
-  [0, 8].forEach(function (i) {
-    if (l[i] !== 'H') return;
-    var r = rows[count(l.slice(0, i), 'H')];
-    if (!r) return;
-    for (var j = 0; j < r.length; j++) if (SHORT_NAMES[r[j]] && all.indexOf(SHORT_NAMES[r[j]]) < 0) { all.push(SHORT_NAMES[r[j]]); r[j] = SHORT_NAMES[r[j]]; }
-  });
-  return rows;
-}
-
 // Standalone items for a row that needs one: the first the face does not show yet (or none).
 var FREE_ITEMS = ['battery', 'status', 'date', 'day', 'month', 'week', 'year', 'dayNum', 'dayLong', 'monthLong',
                   'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];
@@ -416,7 +400,6 @@ function forModel(w, m) {
   // neighbour (no row passes another of its kind, so each keeps its contents).
   if (m.round && o.layout.slice(0, 2) === 'TT') o.layout = o.layout[2] + 'TT' + o.layout.slice(3);
   if (m.round && o.layout.slice(-2) === 'TT') o.layout = o.layout.slice(0, -3) + 'TT' + o.layout[o.layout.length - 3];
-  if (m.round) o.slotRows = shortNames(o.layout, o.slotRows);
   if (!m.heartRate) {
     var used = [].concat.apply([], o.slotRows).concat(o.clockItem ? [o.clockItem] : []);
     var swap = function (x) {

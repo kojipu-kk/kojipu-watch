@@ -386,12 +386,16 @@ void small_update_proc(Layer *layer, GContext *ctx) {
     const char *tag = dicon ? ICON_DND : s_pzone == PZ_QUIET ? "DND" : is_12h() ? s_ampm : NULL;   // as on the large one
     GFont tf = dicon ? f : s_font_wx;
     int id = s_clock_item;
-    if (id) {   // its item at the right edge, left out when it does not fit (the badge clips); first, as the badge paints beside itself
+    if (id) {   // its item at the right edge, shortened or left out when it does not fit (the badge clips); first, as the badge paints beside itself
         int room = lb.size.w - mono_w(tb, dw, cw, gap) - (tag ? 4 + text_w(tf, tag) : 0) - 4, w = item_draw(NULL, lb, id, 0);
         bool glance = s_glance;
         if (id == IT_BATT && w > room) { s_glance = false; w = item_draw(NULL, lb, id, 0); }   // no room for a Glance's level: as at rest
         if (id == IT_BADGE) badge_draw(ctx, lb, lb.size.w - (w < room ? w : room), w < room ? w : room);
-        else if (w <= room) item_draw(ctx, lb, id, lb.size.w - w);
+        else {   // its longest form that fits (as a slot row shortens), else left out
+            int n = item_forms(id), f = 0;
+            while (w > room && ++f < n) w = item_draw_f(NULL, lb, id, 0, f);
+            if (w <= room) item_draw_f(ctx, lb, id, lb.size.w - w, f < n ? f : 0);
+        }
         s_glance = glance;
     }
     draw_mono(ctx, tb, f, 0, ty, th, dw, cw, gap, s_fg, colon_col());
