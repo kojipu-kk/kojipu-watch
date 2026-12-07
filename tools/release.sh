@@ -75,6 +75,8 @@ fi
 sed -i 's/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE 0/' src/c/dev.h
 sed -i 's/#define TT_DEV_PZONE [0-9]*/#define TT_DEV_PZONE 0/' src/c/dev.h
 sed -i 's/#define TT_DEV_TZ "[^"]*"/#define TT_DEV_TZ ""/' src/c/dev.h
+sed -i 's/#define TT_FIXTURE [0-9]*/#define TT_FIXTURE 0/' src/c/dev.h   # the golden screenshots' still clock
+grep -q '^#define TT_FIXTURE 0$' src/c/dev.h && grep -q '^#define TT_DEV_STATE 0$' src/c/dev.h || { echo "FAIL dev.h still has a test switch on"; exit 1; }
 # the committed fonts + icons.h must match fonts/*.txt (and survive the SDK packer):
 # a release never rebuilds them behind your back, so the release commit always
 # contains exactly what ships. Stale -> run tools/fontc.py build, commit, re-release.

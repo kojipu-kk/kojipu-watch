@@ -20,6 +20,12 @@ A set: every store face (the round watch also its 9-row faces), the golden extra
 rows, long texts, the 8-row round edges), then calendar states 1-6 and 8 (tools/dev-screens.sh) on
 the Everyday face. Output: temp/golden/<run>/; log: logs/golden.log (tools/golden.sh).
 Never your own build: each version is a copy of the repo's tracked files, without private/.
+Afterwards the emulator runs the fixture build with its own face back: tools/dev-run.sh installs a normal one.
+
+Determinism: the watch's clock, readings and city offsets are fixed (fixture.c), but a Main Clock
+fixed to a city takes its offset from the phone, which works it out for today's date: after a
+summer-time change the reference images in test/golden show such a clock an hour apart. `ab`
+captures both versions on the same day, so it is not affected; recapture the references then.
 """
 import argparse, asyncio, json, os, re, shutil, signal, subprocess, sys, time
 
@@ -131,7 +137,9 @@ def copy_version(rev, dest):
     """The tracked files of REV (None: the working tree, uncommitted changes included) in dest."""
     os.makedirs(dest)
     if rev:
-        subprocess.run('git archive %s | tar -x -C %s' % (rev, dest), shell=True, check=True, cwd=REPO)
+        subprocess.run('git archive %s -- . ":(exclude)private" | tar -x -C %s' % (rev, dest), shell=True, check=True, cwd=REPO)
+    if os.path.exists(os.path.join(dest, 'private')):
+        raise SystemExit('FAIL a copy holds private/: it must never be built here')
     else:
         files = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '-z'], cwd=REPO,
                                capture_output=True, check=True).stdout.decode().split('\0')
@@ -193,77 +201,90 @@ async def settle(sa, mon, what, before=None, min_s=6.0, max_s=60.0):
         if changed and still >= 6 and time.time() - t0 >= min_s:
             return im
     if not changed:
-        log('WARN %s: the display did not change (the same picture as before)' % what)
-        return im
+        raise SystemExit('FAIL %s: the display never changed (the face or build did not arrive)' % what)
     raise SystemExit('FAIL %s: the display did not hold still within %d s' % (what, max_s))
 
 
-async def capture_faces(sa, out, only):
+async def save_face(b, sa, face, what):
+    """Import a face on the settings page and save it; fails unless the page says it saved."""
+    pg, errs = await sa.open_page(b, sa.config_url())
+    await sa.import_face(pg, face, what)
+    await pg.click('#saveBtn')
+    for _ in range(40):
+        st = (await pg.text_content('#status')).strip()
+        if st.startswith('Saved'):
+            break
+        if 'Not saved' in st or 'could not' in st.lower():
+            raise SystemExit('FAIL %s: the page did not save it (%s)' % (what, st))
+        await asyncio.sleep(0.5)
+    else:
+        raise SystemExit('FAIL %s: the page never said saved' % what)
+    await pg.close()
+    if errs:
+        raise SystemExit('FAIL %s: page errors %s' % (what, errs))
+
+
+async def backup_preset(b, sa):
+    """The emulator's active face, kept in ORIGINAL until it is back (an earlier run's copy wins)."""
+    pg, _ = await sa.open_page(b, sa.config_url())
+    preset = await pg.get_attribute('#presetPick', 'data-preset')
+    if not preset:
+        raise SystemExit('FAIL the settings page does not say which preset is active')
+    if os.path.exists(ORIGINAL):
+        kept = json.load(open(ORIGINAL))
+        if kept.get('preset') != preset:
+            raise SystemExit('FAIL %s holds another preset: switch to it on the settings page, then run again' % ORIGINAL)
+        log('an earlier run left %s: restoring from it at the end' % os.path.relpath(ORIGINAL, REPO))
+    else:
+        await pg.click('#exportBtn')
+        await pg.wait_for_selector('.sheet textarea')
+        json.dump({'preset': preset, 'face': json.loads(await pg.input_value('.sheet textarea'))}, open(ORIGINAL, 'w'))
+    await pg.close()
+
+
+async def restore_preset(b, sa):
+    await save_face(b, sa, json.load(open(ORIGINAL))['face'], 'the original preset')
+    os.remove(ORIGINAL)   # only once it saved: a failed restore keeps the copy for the next run
+    log('restored the preset on the emulator')
+
+
+async def capture_set(sa, tree, out, only, states):
+    """The faces, then (unless only some faces) the calendar states on the Everyday face. The
+    emulator's own face is put back at the end, also after a failure."""
     from playwright.async_api import async_playwright
-    url = sa.config_url()
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome')
-        pg, _ = await sa.open_page(b, url)
-        preset = await pg.get_attribute('#presetPick', 'data-preset')
-        if not preset:
-            raise SystemExit('FAIL the settings page does not say which preset is active')
-        if os.path.exists(ORIGINAL):
-            kept = json.load(open(ORIGINAL))
-            if kept.get('preset') != preset:
-                raise SystemExit('FAIL %s holds another preset: switch to it on the settings page, then run again' % ORIGINAL)
-            original = kept['face']
-        else:
-            await pg.click('#exportBtn')
-            await pg.wait_for_selector('.sheet textarea')
-            original = json.loads(await pg.input_value('.sheet textarea'))
-            json.dump({'preset': preset, 'face': original}, open(ORIGINAL, 'w'))
-        await pg.close()
-        mon = sa.Monitor()
+        await backup_preset(b, sa)
         try:
             for name, f in face_set(sa):
                 if only and slug(name) not in only:
                     continue
-                face = materialize(sa, f)
-                before = mon.grab(os.path.join(sa.FRAMES, 'golden.ppm')).tobytes()
-                pg, errs = await sa.open_page(b, url)
-                await sa.import_face(pg, face, name)
-                await pg.click('#saveBtn')
-                for _ in range(40):
-                    st = (await pg.text_content('#status')).strip()
-                    if st.startswith('Saved'):
-                        break
-                    if 'Not saved' in st or 'could not' in st.lower():
-                        raise SystemExit('FAIL %s: the page did not save it (%s)' % (name, st))
-                    await asyncio.sleep(0.5)
-                else:
-                    raise SystemExit('FAIL %s: the page never said saved' % name)
-                await pg.close()
-                if errs:
-                    raise SystemExit('FAIL %s: page errors %s' % (name, errs))
-                im = await settle(sa, mon, name, before)
+                mon = sa.Monitor()
+                try:
+                    before = mon.grab(os.path.join(sa.FRAMES, 'golden.ppm')).tobytes()
+                    await save_face(b, sa, materialize(sa, f), name)
+                    im = await settle(sa, mon, name, before)
+                finally:
+                    mon.close()
                 im.save(os.path.join(out, '%s-face-%s.png' % (sa.PLAT, slug(name))))
                 log('captured %s %s' % (sa.PLAT, name))
+            if states and not only:
+                await save_face(b, sa, materialize(sa, None), 'Everyday')
+                for st in STATES:
+                    mon = sa.Monitor()
+                    before = mon.grab(os.path.join(sa.FRAMES, 'golden.ppm')).tobytes()
+                    mon.close()
+                    build_install(tree, sa.PLAT, st)
+                    mon = sa.Monitor()   # a new connection: an install may have restarted the emulator
+                    try:
+                        im = await settle(sa, mon, 'state %d' % st, before, min_s=8.0)
+                    finally:
+                        mon.close()
+                    im.save(os.path.join(out, '%s-state-%d.png' % (sa.PLAT, st)))
+                    log('captured %s calendar state %d' % (sa.PLAT, st))
         finally:
-            mon.close()
-            pg, _ = await sa.open_page(b, url)
-            await sa.import_face(pg, original, 'the original preset')
-            await pg.click('#saveBtn')
-            await asyncio.sleep(3)
-            await pg.close()
-            os.remove(ORIGINAL)
-            log('restored the preset on the emulator')
+            await restore_preset(b, sa)
             await b.close()
-
-
-async def import_only(sa, face, what):
-    from playwright.async_api import async_playwright
-    async with async_playwright() as p:
-        b = await p.chromium.launch(channel='chrome')
-        pg, _ = await sa.open_page(b, sa.config_url())
-        await sa.import_face(pg, face, what)
-        await pg.click('#saveBtn')
-        await asyncio.sleep(3)
-        await b.close()
 
 
 def capture(rev, plat, out, only=None, states=True):
@@ -279,18 +300,7 @@ def capture(rev, plat, out, only=None, states=True):
     sa.emulator()   # exactly one running for this model
     sa.pebble('emu-set-time', '10:08:30', '--emulator', plat, tz=WATCH_TZ)   # the watch's own zone (the fixture stops its clock)
     sa.pebble('emu-battery', '--percent', '80', '--emulator', plat)
-    asyncio.run(capture_faces(sa, out, only))
-    if states and not only:
-        asyncio.run(import_only(sa, materialize(sa, None), 'Everyday'))
-        for st in STATES:
-            build_install(tree, plat, st)
-            mon = sa.Monitor()
-            try:
-                im = asyncio.run(settle(sa, mon, 'state %d' % st, None, min_s=8.0))
-            finally:
-                mon.close()
-            im.save(os.path.join(out, '%s-state-%d.png' % (plat, st)))
-            log('captured %s calendar state %d' % (plat, st))
+    asyncio.run(capture_set(sa, tree, out, only, states))
     shutil.rmtree(tree, ignore_errors=True)   # a copy under temp/golden only
     log('%s on %s: %d images in %s' % (rev or 'the working tree', plat, len([n for n in os.listdir(out) if n.startswith(plat)]), os.path.relpath(out, REPO)))
 

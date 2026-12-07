@@ -29,7 +29,7 @@ jobs:
           V=$(jq -r .version package.json)
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad version $V"; exit 1; }
           [ -s "store/release-notes/$V.txt" ] || { echo "::error::store/release-notes/$V.txt is missing"; exit 1; }
-          for d in 'TT_DEV_STATE 0' 'TT_DEV_PZONE 0' 'TT_DEV_TZ ""'; do
+          for d in 'TT_DEV_STATE 0' 'TT_DEV_PZONE 0' 'TT_DEV_TZ ""' 'TT_FIXTURE 0'; do
             grep -qxF "#define $d" src/c/dev.h || { echo "::error::dev.h must have: #define $d"; exit 1; }
           done
           echo "version=$V" >> "$GITHUB_OUTPUT"
