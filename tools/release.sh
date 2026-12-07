@@ -43,6 +43,10 @@ if git rev-parse --git-dir >/dev/null 2>&1 && \
     echo "  (a failed release left its version bump: commit package.json and src/c/main.c, then run with keep)"; exit 1
 fi
 
+# --- test switches off in the commit itself (the release commit must build what ships) ---------
+grep -q '^#define TT_FIXTURE 0$' src/c/dev.h && grep -q '^#define TT_DEV_STATE 0$' src/c/dev.h || {
+    echo "> src/c/dev.h has a test switch on (TT_FIXTURE or TT_DEV_STATE): set it to 0 and commit first"; exit 1; }
+
 # --- version -----------------------------------------------------------------
 set_version() {   # $1 = version string; writes package.json + the main.c header
     python3 - "$1" <<'PY'
@@ -76,7 +80,6 @@ sed -i 's/#define TT_DEV_STATE [0-9]*/#define TT_DEV_STATE 0/' src/c/dev.h
 sed -i 's/#define TT_DEV_PZONE [0-9]*/#define TT_DEV_PZONE 0/' src/c/dev.h
 sed -i 's/#define TT_DEV_TZ "[^"]*"/#define TT_DEV_TZ ""/' src/c/dev.h
 sed -i 's/#define TT_FIXTURE [0-9]*/#define TT_FIXTURE 0/' src/c/dev.h   # the golden screenshots' still clock
-grep -q '^#define TT_FIXTURE 0$' src/c/dev.h && grep -q '^#define TT_DEV_STATE 0$' src/c/dev.h || { echo "FAIL dev.h still has a test switch on"; exit 1; }
 # the committed fonts + icons.h must match fonts/*.txt (and survive the SDK packer):
 # a release never rebuilds them behind your back, so the release commit always
 # contains exactly what ships. Stale -> run tools/fontc.py build, commit, re-release.

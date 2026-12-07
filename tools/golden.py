@@ -138,8 +138,6 @@ def copy_version(rev, dest):
     os.makedirs(dest)
     if rev:
         subprocess.run('git archive %s -- . ":(exclude)private" | tar -x -C %s' % (rev, dest), shell=True, check=True, cwd=REPO)
-    if os.path.exists(os.path.join(dest, 'private')):
-        raise SystemExit('FAIL a copy holds private/: it must never be built here')
     else:
         files = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '-z'], cwd=REPO,
                                capture_output=True, check=True).stdout.decode().split('\0')
@@ -148,6 +146,8 @@ def copy_version(rev, dest):
                 continue
             os.makedirs(os.path.join(dest, os.path.dirname(f)), exist_ok=True)
             shutil.copy2(os.path.join(REPO, f), os.path.join(dest, f))
+    if os.path.exists(os.path.join(dest, 'private')):
+        raise SystemExit('FAIL a copy holds private/: it must never be built here')
     if not os.path.exists(os.path.join(dest, 'src', 'c', 'fixture.c')):
         raise SystemExit('FAIL %s has no fixture build (src/c/fixture.c): compare against a later commit' % (rev or 'the tree'))
 
@@ -198,16 +198,20 @@ async def settle(sa, mon, what, before=None, min_s=6.0, max_s=60.0):
         changed = changed or b != before
         still = still + 1 if b == last else 0
         last = b
-        if changed and still >= 6 and time.time() - t0 >= min_s:
+        if b != before and still >= 6 and time.time() - t0 >= min_s:   # the still picture is a new one
             return im
-    if not changed:
+    if not changed or last == before:
         raise SystemExit('FAIL %s: the display never changed (the face or build did not arrive)' % what)
     raise SystemExit('FAIL %s: the display did not hold still within %d s' % (what, max_s))
 
 
 async def save_face(b, sa, face, what):
-    """Import a face on the settings page and save it; fails unless the page says it saved."""
+    """Import a face on the settings page and save it into the preset the run started on (ORIGINAL);
+    fails unless the page says it saved."""
     pg, errs = await sa.open_page(b, sa.config_url())
+    want = json.load(open(ORIGINAL))['preset']
+    if await pg.get_attribute('#presetPick', 'data-preset') != want:
+        raise SystemExit('FAIL %s: another preset is active now, so nothing is saved (the copy stays in %s)' % (what, ORIGINAL))
     await sa.import_face(pg, face, what)
     await pg.click('#saveBtn')
     for _ in range(40):
@@ -256,6 +260,10 @@ async def capture_set(sa, tree, out, only, states):
         b = await p.chromium.launch(channel='chrome')
         await backup_preset(b, sa)
         try:
+            # a face no capture uses first: the next one then always changes the display (the
+            # emulator's own face can look just like the first one in the set)
+            from store_faces import custom
+            await save_face(b, sa, dict(materialize(sa, None), colors=custom('#555555', '#FFFFFF', '#00FF00')), 'the starting face')
             for name, f in face_set(sa):
                 if only and slug(name) not in only:
                     continue
