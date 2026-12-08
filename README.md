@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-A world-time watchface for the **Pebble Time 2** and the **Pebble Round 2**.
+A world-time watchface for the **Pebble Time 2**, the **Pebble Round 2** and the **Pebble 2 Duo**.
 
 <p align="center"><img src="store/banner-emery.png" alt="Kojipu Watch" width="720"></p>
 
@@ -126,7 +126,7 @@ made by `python3 tools/fontc.py map` (with Pillow installed).
 
 ## Platforms
 
-Pebble Time 2 (`emery`, 200×228, 64 colours) and Pebble Round 2 (`gabbro`, 260×260 round, 64 colours, no heart rate sensor: 9 rows by default).
+Pebble Time 2 (`emery`, 200×228, 64 colours), Pebble Round 2 (`gabbro`, 260×260 round, 64 colours, no heart rate sensor: 9 rows by default) and Pebble 2 Duo (`flint`, 144×168, black and white, no heart rate sensor: 6 rows, the rows it has no room for kept in the preset for larger watches).
 
 ## Building
 

@@ -1,0 +1,2 @@
+- New: Pebble 2 Duo. Six rows at the same size as on the Time 2, white on black or black on white (the Light switch in the settings). A preset's rows that do not fit stay in it for larger watches, and the settings page shows only the rows the Duo shows
+- The settings preview cuts a long meeting title inside the outline, as the watch does
