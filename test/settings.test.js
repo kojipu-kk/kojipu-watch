@@ -927,6 +927,36 @@ check('back on a Time 2 the same face sends 8 rows', eDict.LAYOUT === tt.BASE.la
 ask({ type: 'set', settings: copy(tt.BASE), preset: rInfo.active });
 
 // Unknown and malformed messages answer with an error instead of throwing.
+// The places weather: the "on the watch" line (the store runner waits for it) only after a full,
+// good reply; a failed or short one says so instead.
+(function () {
+  var logs = [], log0 = console.log, send0 = Pebble.sendAppMessage;
+  console.log = function (m) { logs.push(String(m)); };
+  Pebble.sendAppMessage = function (d, ok) { sent.push(d); if (ok) ok(); };   // the watch acknowledges
+  function placesReq(face) {
+    var b = xhrs.length;
+    ask({ type: 'set', settings: face, preset: ask({ type: 'get' }).active });
+    return xhrs.slice(b).filter(function (x) { return /open-meteo/.test(x.url) && /&current=/.test(x.url); })[0];
+  }
+  function reading() { return { current: { temperature_2m: 20, is_day: 1, weather_code: 0 }, utc_offset_seconds: 0, timezone: 'UTC' }; }
+  var face = copy(tt.BASE);
+  try {
+    var r = placesReq(face), n = r ? /latitude=([^&]*)/.exec(r.url)[1].split(',').length : 0;
+    logs = []; r.status = 429; r.answer({ error: true });
+    var failed = logs.join('\n');
+    r = placesReq(face); logs = []; r.status = 200;
+    r.answer(n > 1 ? [reading()] : {});
+    var short = logs.join('\n');
+    r = placesReq(face); logs = [];
+    var all = []; for (var i = 0; i < n; i++) all.push(reading());
+    r.answer(n > 1 ? all : all[0]);
+    var good = logs.join('\n');
+  } finally { console.log = log0; Pebble.sendAppMessage = send0; }
+  check('places weather: the base face asks for some places', n > 0, String(n));
+  check('places weather: HTTP 429 is a failed request, not "on the watch"', /request failed \(HTTP 429\)/.test(failed) && !/on the watch/.test(failed), failed);
+  check('places weather: a reply short of a place is an error, not "on the watch"', /parse error/.test(short) && !/on the watch/.test(short), short);
+  check('places weather: a full reply ends "on the watch"', /places weather on the watch/.test(good) && !/failed|error/.test(good), good);
+})();
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);
 

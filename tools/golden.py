@@ -311,6 +311,7 @@ def capture(rev, plat, out, only=None, states=True, snap=None):
         copy_version(rev, tree)
     log('%s on %s: building the fixture build in %s' % (rev or 'the working tree', plat, os.path.relpath(tree, REPO)))
     build_install(tree, plat, 7)
+    sa.APP_REPO = tree   # its settings page: the app ID of the build just installed
     sa.emulator()   # exactly one running for this model
     sa.pebble('emu-set-time', '10:08:30', '--emulator', plat, tz=WATCH_TZ)   # the watch's own zone (the fixture stops its clock)
     sa.pebble('emu-battery', '--percent', '80', '--emulator', plat)

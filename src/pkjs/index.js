@@ -461,6 +461,7 @@ function fetchPlaces() {
   xhr.open('GET', url, true);
   xhr.onload = function () {
     if (gen !== unitGen || mine !== placesGen) return;   // another unit, or a newer request is out
+    if (xhr.status !== 200) { console.log('TT: places weather request failed (HTTP ' + xhr.status + ')'); sendZones(); return; }
     try {
       var d = JSON.parse(xhr.responseText), list = Object.prototype.toString.call(d) === '[object Array]' ? d : [d];
       list.forEach(function (x, i) {
@@ -470,7 +471,9 @@ function fetchPlaces() {
       });
       ps.forEach(function (p) { var w = WX[placeKey(p.city)]; if (w && typeof w.off === 'number' && w.tz === p.tz) TZ_OFF[p.tz] = w.off; });
       try { localStorage.setItem('tt_tz_off', JSON.stringify(TZ_OFF)); } catch (e) { /* ignore */ }
-      if (sig === places().map(function (p) { return placeKey(p.city); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(';')) sendZones(placesIn);
+      var missing = keys.filter(function (k) { return !WX[k]; }).length;   // a reply short of a place
+      if (missing) console.log('TT: places weather parse error: ' + missing + ' missing');
+      if (sig === places().map(function (p) { return placeKey(p.city); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(';')) sendZones(missing ? null : placesIn);
     } catch (e) { console.log('TT: places weather parse error ' + e); }
   };
   xhr.onerror = function () { console.log('TT: places weather request failed'); sendZones(); };

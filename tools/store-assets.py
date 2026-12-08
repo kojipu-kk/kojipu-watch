@@ -105,9 +105,11 @@ def emulator():
     return live[0]
 
 
+APP_REPO = REPO   # the tree whose build is installed: the golden runner points it at its copy
+
 def config_url():
     live = [emulator()['pypkjs']['port']]
-    uuid = json.load(open(os.path.join(REPO, 'package.json')))['pebble']['uuid']
+    uuid = json.load(open(os.path.join(APP_REPO, 'package.json')))['pebble']['uuid']
     return 'http://localhost:%d/config/%s/' % (live[0], uuid)
 
 
