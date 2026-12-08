@@ -440,6 +440,7 @@
       <label class="row" id="extraRowRow" hidden><span data-t="extraRow">Extra row (round watch)</span><input type="checkbox" class="toggle" id="optExtraRow"></label>
       <p class="hint" id="extraRowHint" data-t="extraRowHint" hidden></p>
       <div id="slots"></div>
+      <p class="hint" id="rowsHidden" hidden></p>
       <ul class="errors" id="layoutErrors" hidden></ul>
       <p class="hint warn" id="rowsNote" hidden></p>
     </section>
@@ -546,6 +547,7 @@
       rainHint: "When rain is likely in the next 3 hours, the row lights up with the chance and when it starts. The buzz is three short pulses, once per warning, and never during Do Not Disturb.",
       happyClear: 'Happy face for clear weather',
       light: 'Light (black on white)', lightHint: 'This watch shows two colours: white on black, or black on white with Light on. The colour settings apply on colour watches.',
+      rowsHidden: function (n) { return n + (n === 1 ? ' row' : ' rows') + ' of this preset ' + (n === 1 ? 'is' : 'are') + ' not shown on this watch. ' + (n === 1 ? 'It is' : 'They are') + ' kept for watches with more rows.'; },
       extraRow: 'Extra row', extraRowHint: 'The round watch: the short pieces of the circle above and below the rows become rows too, 9 in all, the top and bottom ones narrow.',
       lowPower: 'Low power mode', lowPowerOpts: function (n) { return n ? 'Below ' + n + '%' : 'Off'; },
       lowPowerHint: 'Below this battery level, and not charging, the face saves power: no seconds and no live heart rate, long text scrolls once, health items update once a minute, and the phone sends updates less often, as at night. A wrist shake still brings the Glance.',
@@ -707,6 +709,7 @@
       rainHint: "3時間以内に雨が降りそうなとき、この行が反転し、降水確率と降り始めの時刻を表示します。振動は警告ごとに1回（短く3回）で、おやすみモード中は振動しません。",
       happyClear: '晴れの日はスマイル',
       light: 'ライト（白地に黒）', lightHint: 'このウォッチは白と黒の 2 色で表示します。ライトをオンにすると白地に黒になります。カラー設定はカラーのウォッチで使われます。',
+      rowsHidden: function (n) { return 'このプリセットの ' + n + ' 行はこのウォッチには表示されません。行の多いウォッチ用に保存されています。'; },
       extraRow: '追加の行', extraRowHint: '丸型ウォッチ: 行の上下にある円の小さな部分も行になり、全部で 9 行になります（一番上と下は幅が狭い行）。',
       lowPower: '省電力モード', lowPowerOpts: function (n) { return n ? n + '% 未満' : 'オフ'; },
       lowPowerHint: 'バッテリーがこの値を下回り、充電していないときは省電力になります。秒とリアルタイムの心拍数は表示せず、長い文字は 1 回だけスクロールし、健康データは 1 分ごとに更新し、スマートフォンからの更新は夜間と同じく少なくなります。手首を振るとグランスは表示されます。',
@@ -1170,17 +1173,19 @@
   // unit. Slot rows (H), time rows (Z) and place weather (W) carry their own settings.
   var ROWKEY = { H: 'slotRows', Z: 'timeRows', W: 'weatherRows' };
   var MAX = { H: 7, Z: 7, W: 4 };
-  function units() {
-    var l = s.layout, out = [], k = { H: 0, Z: 0, W: 0 };
+  function units() {   // hide: the Duo leaves the row out (it stays in the face)
+    var l = s.layout, out = [], k = { H: 0, Z: 0, W: 0 }, hm = typeof s.smallHide === 'string' && s.smallHide.length === l.length ? s.smallHide : '';
     for (var i = 0; i < l.length; i++) {
       var c = l[i];
       if (c === 'T') { if (i === 0 || l[i - 1] !== 'T') out.push({ s: 'TT', row: null }); continue; }
-      out.push({ s: c, row: ROWKEY[c] ? s[ROWKEY[c]][k[c]++] : null });
+      out.push({ s: c, row: ROWKEY[c] ? s[ROWKEY[c]][k[c]++] : null, hide: hm[i] === '1' });
     }
     return out;
   }
   function fromUnits(u) {
     s.layout = u.map(function (x) { return x.s; }).join('');
+    if (u.some(function (x) { return x.hide; })) s.smallHide = u.map(function (x) { return x.s === 'TT' ? '00' : x.hide ? '1' : '0'; }).join('');
+    else delete s.smallHide;
     Object.keys(ROWKEY).forEach(function (c) {
       s[ROWKEY[c]] = u.filter(function (x) { return x.s === c; }).map(function (x) { return x.row; });
     });
@@ -1196,12 +1201,16 @@
   }
   // Drag a row by its grip to a new place: the others slide aside while it moves; arrow keys
   // on the grip move it one place.
-  function dragRow(grip, line, n) {
-    var startY = 0, lines = [], mids = [], h = 0, to = n, active = false;
+  // vis: the listed units (the Duo leaves its hidden rows out): positions in the list are
+  // mapped to units, so a row moves past a hidden one as if it were not there.
+  function dragRow(grip, line, un, vis) {
+    var n = vis.indexOf(un), startY = 0, lines = [], mids = [], h = 0, to = n, active = false;
+    function moveTo(v) { if (v >= 0 && v < vis.length && v !== n) moveUnitTo(un, vis[v]); }
     grip.onkeydown = function (e) {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault(); moveUnitTo(n, n + (e.key === 'ArrowUp' ? -1 : 1));
-        var g = $('slots').querySelectorAll('.grip')[Math.max(0, Math.min(units().length - 1, n + (e.key === 'ArrowUp' ? -1 : 1)))];
+        var v = n + (e.key === 'ArrowUp' ? -1 : 1);
+        e.preventDefault(); moveTo(v);
+        var g = $('slots').querySelectorAll('.grip')[Math.max(0, Math.min(vis.length - 1, v))];
         if (g) g.focus();
       }
     };
@@ -1232,7 +1241,7 @@
       active = false;
       lines.forEach(function (l) { l.style.transform = ''; });
       line.classList.remove('dragging');
-      if (commit && to !== n) moveUnitTo(n, to);
+      if (commit && to !== n) moveTo(to);
     }
     grip.onpointerup = function () { end(true); };
     grip.onpointercancel = function () { end(false); };   // cancelled: the order stays as it was
@@ -1340,8 +1349,15 @@
     var box = $('slots');
     box.innerHTML = '';
     widths = {};   // battery icon or number, °F or km: measured fresh
-    var u = units(), row = 1;
+    // the Duo: the rows it leaves out are marked in the face (the same ones while editing) and not listed
+    if (watch().maxSlots < 8 && s.layout.length > watch().maxSlots && smallHide(s) !== s.smallHide) s.smallHide = smallHide(s);   // none yet, or out of step after an edit
+    var u = units(), row = 1, vis = [];
+    u.forEach(function (x, n) { if (!x.hide || watch().maxSlots >= 8) vis.push(n); });
+    var hidden = u.length - vis.length;
+    $('rowsHidden').hidden = !hidden;
+    $('rowsHidden').textContent = hidden ? t('rowsHidden')(hidden) : '';
     u.forEach(function (x, n) {
+      if (vis.indexOf(n) < 0) return;
       var line = el('div', 'layoutrow');
       var no = el('span', 'slotno', x.s === 'TT' ? row + '–' + (row + 1) : String(row));
       row += x.s === 'TT' ? 2 : 1;
@@ -1353,7 +1369,7 @@
       btn.onclick = function () { openRow(n, no.textContent); };
       var grip = el('button', 'grip', '\u2261'); grip.type = 'button';
       grip.setAttribute('aria-label', t('dragRow'));
-      dragRow(grip, line, n);
+      dragRow(grip, line, n, vis);
       line.appendChild(no); line.appendChild(btn); line.appendChild(grip);
       box.appendChild(line);
     });
@@ -2894,6 +2910,25 @@
   var FREE_ITEMS = ['battery', 'status', 'date', 'day', 'month', 'week', 'year', 'dayNum', 'dayLong', 'monthLong',
                     'isoDate', 'fullDate', 'sun', 'hiLo', 'temperature', 'weatherIcon'];
   function freeItem(used) { return FREE_ITEMS.filter(function (x) { return used.indexOf(x) < 0; })[0] || null; }
+  // The rows a watch with fewer rows (the Duo) leaves out, kept in the face for larger ones
+  // (settings.js hideFor, hideOK): the face's own marks, or worked out.
+  function hideOK(h, l) {
+    if (typeof h !== 'string' || h.length !== l.length || !/^[01]*$/.test(h)) return false;
+    for (var i = 0; i < l.length; i++) if (h[i] === '1' && (l[i] === 'T' || l[i] === 'M')) return false;
+    return true;
+  }
+  function hideFor(l, slots) {
+    var h = l.split('').map(function () { return '0'; }), left = l.length - slots;
+    'EZWXNLKH'.split('').forEach(function (c) {
+      for (var i = l.length - 1; i >= 0 && left > 0; i--) if (l[i] === c && h[i] === '0') { h[i] = '1'; left--; }
+    });
+    return h.join('');
+  }
+  function smallHide(n) {
+    var l = String(n.layout || ''), slots = watch().maxSlots;
+    if (slots >= 8 || l.length <= slots) return l.replace(/./g, '0');
+    return hideOK(n.smallHide, l) && n.smallHide.split('1').length - 1 === l.length - slots ? n.smallHide : hideFor(l, slots);
+  }
   function fitToWatch(n) {
     var m = watch(), l = String(n.layout || '');
     var drop = function (i) {   // as settings.js forModel
@@ -2903,12 +2938,15 @@
       if (c === 'H') n.slotRows.splice(k, 1);
       l = l.slice(0, i) + l.slice(i + 1);
     };
-    if (l.length === m.maxSlots + 1) {
+    if (m.maxSlots < 8 && l.length > m.maxSlots) {   // the Duo: the rows the face hides there
+      var hm = smallHide(n);
+      for (var j = l.length - 1; j >= 0; j--) if (hm[j] === '1') drop(j);
+    } else if (l.length === m.maxSlots + 1) {
       var i = l.length - 1;
       while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
       drop(i);
     }
-    'EZWXNLKH'.split('').forEach(function (c) { while (l.length > m.maxSlots && l.lastIndexOf(c) >= 0) drop(l.lastIndexOf(c)); });
+    delete n.smallHide;
     n.layout = l;
     if (m.color === false) n.colors = { bg: n.light ? 'white' : 'black', accent: 'red', mode: 'none' };
     if (m.round) n.layout = clockInward(n.layout);

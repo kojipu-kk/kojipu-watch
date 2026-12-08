@@ -973,6 +973,17 @@ ask({ type: 'set', settings: copy(tt.BASE), preset: rInfo.active });
   check('Duo: the saved face is not changed', JSON.stringify(base) === JSON.stringify(S.normalize(S.withDefaults(copy(tt.BASE)))));
   var nine = copy(base); nine.layout = 'HTTLZZKHH'; nine.slotRows.push(['battery']);
   check('Duo: a 9-row face comes down to 6 too', S.forModel(nine, duo).layout.length === 6, S.forModel(nine, duo).layout);
+  // rows the Duo hides stay in the face: its marks choose them (the meeting kept, a time row hidden)
+  var marked = copy(base); marked.smallHide = '00001010';   // HTTLZZKH: hide the first time row and the meeting
+  var fm = S.forModel(marked, duo);
+  check('Duo: the face\'s marks choose the hidden rows', fm.layout === 'HTTLZH' && fm.timeRows.length === 1 && fm.timeRows[0].code === base.timeRows[1].code, fm.layout + ' ' + JSON.stringify(fm.timeRows.map(function (r) { return r.code; })));
+  check('Duo: the marks never reach the watch', fm.smallHide === undefined);
+  check('Time 2 shows every row of a marked face', S.forModel(marked, S.model('emery')).layout === 'HTTLZZKH');
+  check('marks are kept when saved', S.normalize(S.withDefaults(copy(marked))).smallHide === '00001010');
+  var wrong = copy(base); wrong.smallHide = '01000000';   // the large clock cannot hide
+  check('marks out of step are dropped (worked out again)', S.normalize(S.withDefaults(wrong)).smallHide === undefined && S.forModel(wrong, duo).layout === 'HTTLKH');
+  var few = copy(base); few.smallHide = '00000001';      // one mark where two rows must go
+  check('too few marks: worked out instead', S.forModel(few, duo).layout === 'HTTLKH');
   var bad = copy(base); bad.light = 'yes';
   check('light must be on or off', S.validate(bad, tt.TZ_KNOWN, tt.BADGE_ICONS).some(function (e) { return /light/.test(e); }));
   check('a face without light reads as off', S.withDefaults((function () { var x = copy(base); delete x.light; return x; })()).light === false);

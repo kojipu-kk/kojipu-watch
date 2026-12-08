@@ -350,6 +350,7 @@ function normalize(s) {
                     s.colors.skipBy && typeof s.colors.skipBy === 'object' && !isArray(s.colors.skipBy) ? { skipBy: clone(s.colors.skipBy) } : {}))
   };
   var out = clone(s);
+  if (out.smallHide !== undefined && !hideOK(out.smallHide, out.layout)) delete out.smallHide;   // out of step with the layout: worked out again
   Object.keys(known).forEach(function (k) {
     var v = known[k];
     // a group keeps its unknown members too (glance, colors, countdown are rebuilt above)
@@ -386,6 +387,23 @@ function baseFor(w, m) {
 // The face as `m` (a MODELS entry) shows it, a copy in the working shape: a 9th row past the
 // watch's room goes (the last row that is not the Main Clock, with what it holds), and heart rate
 // items on a watch without the sensor take the first free item of NO_HR_ITEMS (or go).
+// The rows a watch with fewer rows leaves out (the Pebble 2 Duo's 6): smallHide, one character per
+// layout letter, '1' hidden there and kept in the face for larger watches. Until set, worked out:
+// empty rows first, then time rows, place weather, the text and notification rows, weather here,
+// the meeting, and slot rows last, each from the bottom; never the Main Clock.
+var HIDE_ORDER = 'EZWXNLKH';
+function hideOK(h, l) {
+  if (typeof h !== 'string' || typeof l !== 'string' || h.length !== l.length || !/^[01]*$/.test(h)) return false;
+  for (var i = 0; i < l.length; i++) if (h[i] === '1' && (l[i] === 'T' || l[i] === 'M')) return false;
+  return true;
+}
+function hideFor(l, slots) {
+  var h = l.split('').map(function () { return '0'; }), left = l.length - slots;
+  HIDE_ORDER.split('').forEach(function (c) {
+    for (var i = l.length - 1; i >= 0 && left > 0; i--) if (l[i] === c && h[i] === '0') { h[i] = '1'; left--; }
+  });
+  return h.join('');
+}
 function forModel(w, m) {
   var o = clone(w), l = String(o.layout || '');
   // One row too many (a round face's 9th): the last row that is not the Main Clock goes. More
@@ -398,12 +416,15 @@ function forModel(w, m) {
     if (c === 'H') o.slotRows.splice(k, 1);
     l = l.slice(0, i) + l.slice(i + 1);
   };
-  if (l.length === m.maxSlots + 1) {
+  if (m.maxSlots < SLOTS && l.length > m.maxSlots) {   // the Duo: the rows the face hides there (or the worked-out ones)
+    var h = hideOK(o.smallHide, l) && count(o.smallHide, '1') === l.length - m.maxSlots ? o.smallHide : hideFor(l, m.maxSlots);
+    for (var j = l.length - 1; j >= 0; j--) if (h[j] === '1') drop(j);
+  } else if (l.length === m.maxSlots + 1) {
     var i = l.length - 1;
     while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
     drop(i);
   }
-  'EZWXNLKH'.split('').forEach(function (c) { while (l.length > m.maxSlots && l.lastIndexOf(c) >= 0) drop(l.lastIndexOf(c)); });
+  delete o.smallHide;   // the watch's own rows from here on
   o.layout = l;
   // The big Main Clock is wider than the round watch's top and bottom rows: it swaps with its
   // neighbour (no row passes another of its kind, so each keeps its contents).
@@ -645,7 +666,7 @@ function saveDoc(storage, state) {
   state.raw = text; state.stored = true; state.repaired = {}; state.listRepaired = false;
 }
 module.exports = {
-  MODELS: MODELS, model: model, HR_ITEMS: HR_ITEMS, forModel: forModel, baseFor: baseFor,
+  MODELS: MODELS, model: model, HR_ITEMS: HR_ITEMS, forModel: forModel, baseFor: baseFor, hideFor: hideFor, hideOK: hideOK,
   VERSION: VERSION, OPTION_DEFAULTS: OPTION_DEFAULTS, CHOICES: CHOICES,
   ITEMS: ITEMS, LABEL_KINDS: LABEL_KINDS, STATUS_ICONS: STATUS_ICONS, REFRESH: REFRESH, MEETING_LEADS: MEETING_LEADS, MAX_ROWS: MAX_ROWS, MAX_ZONES: MAX_ZONES, MAX_PLACES: MAX_PLACES, MAX_Z: MAX_Z, MAX_W: MAX_W, ICON_KINDS: ICON_KINDS, MAIN_MODES: MAIN_MODES,
   fitRows: fitRows, rowCount: rowCount, withDefaults: withDefaults, usedPlaces: usedPlaces,
