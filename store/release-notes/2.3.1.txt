@@ -1,0 +1,1 @@
+- With Seconds set to Always, the watch now reports the seconds for every hour they run, so the Pebble app's battery figure "With seconds" can measure them. Before, only the first hour after the face started counted

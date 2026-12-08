@@ -153,8 +153,23 @@ static void tick_vibe(int n) {   // 1 buzz, or 2 at the last :00 of the window
     VibePattern pat = { .durations = seg, .num_segments = k };
     vibes_enqueue_custom_pattern(pat);
 }
+// The watch's battery figures ("With seconds" in the Pebble app's store) come from a flag the
+// firmware sets when a face subscribes to the second tick, and clears every hour. Subscribing
+// once would count only the first hour, so while seconds run the subscription is renewed about
+// every 10 minutes: subscribing again only sets the flag (the firmware ignores a repeat
+// registration), from a timer rather than inside the tick handler. Counted in ticks, not by the
+// clock, so a clock set back does not hold it off.
+static int s_secs_ticks = 0;          // second ticks since the last renewal
+static void renew_secs(void *data) {
+    if (s_applied_tick == 1) tick_timer_service_subscribe(SECOND_UNIT, tick_handler);   // seconds may have stopped meanwhile
+}
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
     bool secs = (s_applied_tick == 1);              // showing seconds this tick?
+    // mid-minute only: the renewal's own immediate tick then never lands on a :00 the Glance counts
+    if (!secs) s_secs_ticks = 0;
+    else if (++s_secs_ticks >= 600 && tick_time->tm_sec >= 15 && tick_time->tm_sec <= 45) {
+        s_secs_ticks = 0; app_timer_register(0, renew_secs, NULL);
+    }
     update_time(!secs || tick_time->tm_sec == 0);   // per-second: only the time redraws
     if (s_show_hr && (!secs || tick_time->tm_sec == 0)) update_hr();   // HR ~once/min
     if ((!secs || tick_time->tm_sec == 0) && health_every() != 10) update_health_from(false); // once a minute, redrawn only on a change (no-op when none shown)
