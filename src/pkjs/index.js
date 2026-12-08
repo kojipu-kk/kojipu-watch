@@ -265,7 +265,7 @@ function forgetDelivered() { delivered = {}; }   // the watch may have lost what
 function sendDict(dict, failed, done) {
   var keys = Object.keys(dict), vals = {}, now = Date.now(), seq = ++sendSeq;
   keys.forEach(function (k) { vals[k] = JSON.stringify(dict[k]); });
-  if (keys.length && keys.every(function (k) { var d = delivered[k]; return d && d.v === vals[k] && now - d.at < RESEND_MS; })) return;
+  if (keys.length && keys.every(function (k) { var d = delivered[k]; return d && d.v === vals[k] && now - d.at < RESEND_MS; })) { if (done) done(); return; }   // the watch has it already
   // Logs name the keys only: titles (meetings, notifications) and the text stay out of the logs.
   Pebble.sendAppMessage(dict,
     function () {
@@ -426,7 +426,10 @@ function countdownAt(at) {
   var t = m ? Math.floor(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() / 1000) : 0;
   return t > 0 && t < 0x7fffffff ? t : 0;   // the watch keeps it in 32 bits
 }
-function sendZones() { sendDict(faceDict()); }
+function sendZones(done) { sendDict(faceDict(), null, done); }
+// The face with its places' weather is on the watch (sent now, or already there): the store and
+// golden runners wait for this line after a save.
+function placesIn() { console.log('TT: places weather on the watch'); }
 
 // Every place with a city: the time rows, home, the fixed zone and the place weather.
 function places() {
@@ -444,7 +447,7 @@ function places() {
 function fetchPlaces() {
   Object.keys(WX).forEach(function (k) { if (Date.now() - WX[k].at >= WX_MAX_AGE) delete WX[k]; });   // too old to show, or a place gone
   var ps = places();
-  if (!ps.length) { sendZones(); return; }
+  if (!ps.length) { sendZones(placesIn); return; }
   var keys = [], lats = [], lons = [];
   ps.forEach(function (p) {
     var k = placeKey(p.city);
@@ -467,7 +470,7 @@ function fetchPlaces() {
       });
       ps.forEach(function (p) { var w = WX[placeKey(p.city)]; if (w && typeof w.off === 'number' && w.tz === p.tz) TZ_OFF[p.tz] = w.off; });
       try { localStorage.setItem('tt_tz_off', JSON.stringify(TZ_OFF)); } catch (e) { /* ignore */ }
-      if (sig === places().map(function (p) { return placeKey(p.city); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(';')) sendZones();
+      if (sig === places().map(function (p) { return placeKey(p.city); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(';')) sendZones(placesIn);
     } catch (e) { console.log('TT: places weather parse error ' + e); }
   };
   xhr.onerror = function () { console.log('TT: places weather request failed'); sendZones(); };

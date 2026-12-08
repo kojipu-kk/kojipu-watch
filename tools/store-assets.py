@@ -170,8 +170,9 @@ async def save_delivered(pg, what, preset, local_wx=True):
             raise SystemExit('FAIL %s: the page did not save it (%s)' % (what, st))
         if face_at is None:
             face_at = next((i for i, l in enumerate(new) if 'TT: sent BADGE_ICON' in l and 'LAYOUT' in l), None)
-        # the face goes out again once its cities' weather is in: wait for that one too
-        again = face_at is not None and any('TT: sent BADGE_ICON' in l and 'LAYOUT' in l for l in new[face_at + 1:])
+        # the face goes out again once its cities' weather is in (skipped when the watch already has
+        # it): the phone says so with "places weather on the watch"
+        again = face_at is not None and any('places weather on the watch' in l for l in new[face_at + 1:])
         if again and st.startswith('Saved') and (not local_wx or any('TEMPERATURE' in l for l in new[face_at:])):
             if screen:
                 mon.close()
@@ -377,6 +378,9 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
                     frames.append(im)
                     log('captured %d/%d: %s' % (i + 1, len(faces), name))
                 open(os.path.join(FRAMES, 'complete'), 'w').close()
+            except BaseException as e:   # said now: a failing restore below would hide it
+                log('capture stopped: %s' % e)
+                raise
             finally:   # the preset as it was, also after a failure
                 pg, _ = await open_page(b, url)
                 log('restored the preset:', await import_face(pg, original, 'the original preset'))
