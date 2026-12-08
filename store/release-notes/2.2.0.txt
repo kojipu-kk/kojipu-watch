@@ -1,0 +1,3 @@
+- Rows fit themselves: when a row runs short of room, long words shorten first (THURSDAY to THU, 2026 to 26, the weather icon without its word) and only then does an item step aside. Each row is fitted once a day, so it does not jump back and forth as readings change
+- The settings page shows each row exactly as the watch fits it, and lets you build rows that fit once words shorten
+- Pebble Round 2: a single item in the first or last row sits in the middle; the round outline no longer overlaps the long middle line
