@@ -1,0 +1,9 @@
+This store is updated now and then. The latest version is always on the Pebble appstore (apps.repebble.com): search for Kojipu Watch. Changes since 2.0.8:
+
+- New: Pebble 2 Duo, with six rows in white on black or black on white (the Light switch in the settings)
+- New: Pebble Round 2, with nine rows that follow the round screen (eight with "Extra row" off)
+- Rows fit themselves: long words shorten first (THURSDAY to THU) and only then does an item step aside. The settings page shows each row as the watch fits it
+- New: low power mode below 10, 20 or 30% battery (20% to start, or off): no seconds or live heart rate, long text scrolls once, fewer phone updates. A wrist shake still brings the Glance
+- New: a setting for how often health items update on screen
+- Better battery life: the phone sends only what has changed and the watch redraws only what changes
+- Smoother scrolling text in a Glance, and fixes on the settings page
