@@ -254,7 +254,7 @@ static void dev_status(void *data) {
 }
 static void dev_big(void *data) {   // the large clock with seconds and a blinking colon
     app_timer_register(15000, dev_status, NULL);
-    strcpy(s_layout, "TTLZNKHE"); s_opts |= OPT_COLON_BLINK | (SECS_ALWAYS << OPT_SECS_SHIFT);
+    snprintf(s_layout, sizeof(s_layout), "%s", PBL_IF_ROUND_ELSE("TTLZNKHE", SLOTS == 6 ? "TTLNKH" : "TTLZNKHE"));   // the Duo: 6 rows s_opts |= OPT_COLON_BLINK | (SECS_ALWAYS << OPT_SECS_SHIFT);
     apply_layout(); reconfigure(); update_time(true);
 }
 static void dev_phase(void *data) {
@@ -265,7 +265,7 @@ static void dev_phase(void *data) {
     app_timer_register(20000, dev_big, NULL);
 }
 static void dev_long(void) {
-    strcpy(s_layout, "MXLWZNKH"); s_clock_item = IT_BATT;
+    snprintf(s_layout, sizeof(s_layout), "%s", SLOTS == 6 ? "MXLWNK" : "MXLWZNKH"); s_clock_item = IT_BATT;
     strcpy(s_badge_icon, ICON_HEART); strcpy(s_badge_txt, "A LONG BADGE TEXT");
     s_nxt_s = (int)time(NULL) + 7200; s_nxt_e = s_nxt_s + 1800; strcpy(s_nxt_t, "TEAM STANDUP AND PLANNING"); strcpy(s_text, "CALL MUM AT SEVEN TODAY");
     strcpy(s_cond_buf, "Overcast"); s_temp_val = 18; s_wx_icon_i = 3;

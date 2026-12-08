@@ -345,6 +345,8 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
     int ty = vy(f, SZ_24, lb.size.h), th = digit_h(f);
     draw_mono(ctx, val, f, 48, ty, th, dw, cw, gap, s_fg, colon_col());
     int ix = 48 + 4 * dw + cw + 4 * gap + 2;   // just past the time, clear of the right-aligned temp
+    // The Duo's narrow row keeps only what fits past the time; the others draw as always.
+    int room = PBL_PLATFORM_TYPE_CURRENT == PlatformTypeFlint ? lb.size.w : 10000;
     // Day offset (icon 254): +1 / -1 in the accent when the row's date is not the Main Clock's.
     if (r->icon == 254) {
         if (r->off == OFF_UNKNOWN) return;
@@ -356,14 +358,14 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
         int d = (int)(rday - mday);
         if (d) {
             char ds[6]; snprintf(ds, sizeof(ds), d > 0 ? "+%d" : "%d", d);
-            if (ix + 4 + text_w(f, ds) <= lb.size.w)   // the Duo's narrow row: only the time
+            if (ix + 4 + text_w(f, ds) <= room)
                 draw_vcn(ctx, lb, ds, f, SZ_24, s_acc, ix + 4, 40, GTextAlignmentLeft);
         }
         return;
     }
     // 12 h with the AM/PM option: AM/PM takes the place of the icon and the temperature.
     if (is_12h() && (s_opts & OPT_CITY_AMPM)) {
-        if (hour24 >= 0 && ix + text_w(s_font_wx, "PM") <= lb.size.w) draw_vcn(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
+        if (hour24 >= 0 && ix + text_w(s_font_wx, "PM") <= room) draw_vcn(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
         return;
     }
     // A long temperature (100°F, -10°F) would reach the icon: the temperature wins.
@@ -371,7 +373,7 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
     int iw = ic ? text_w(f, ic) : 0;
     if (ic && ix + iw + 2 <= lb.size.w - temp_w(r->temp))
         draw_vcn(ctx, lb, ic, f, SZ_24, s_fg, ix, iw + 4, GTextAlignmentLeft);
-    if (ix + temp_w(r->temp) <= lb.size.w) draw_temp(ctx, lb, r->temp);   // the Duo: no room past the time
+    if (ix + temp_w(r->temp) <= room) draw_temp(ctx, lb, r->temp);
 }
 void z0_proc(Layer *l, GContext *c) { zrow_draw(l, c, 0); }
 void z1_proc(Layer *l, GContext *c) { zrow_draw(l, c, 1); }
@@ -484,6 +486,9 @@ void cal_update_proc(Layer *layer, GContext *ctx) {
     // The right end of a title that runs to the frame: its line (round: the outline mid-row).
     int tr = PBL_IF_ROUND_ELSE(RND_C + rnd_half(s_cal_oy + lb.size.h / 2) - 1, lb.size.w - 3);
 
+#if TT_DEV_STATE == 7   // store pictures: the made-up meeting stays 47 min ahead, also after the capture moves the clock
+    if (s_nxt_s <= now || s_nxt_s > now + 3 * 3600) { s_nxt_s = now / 60 * 60 + 47 * 60; s_nxt_e = s_nxt_s + 1800; }
+#endif
     bool next_upcoming = (s_nxt_s > 0 && s_nxt_s > now);
     bool next_ongoing  = (s_nxt_s > 0 && s_nxt_s <= now && now < s_nxt_e); // just started
     bool cur_ongoing   = (s_cur_s > 0 && s_cur_s <= now && now < s_cur_e);

@@ -983,7 +983,9 @@ ask({ type: 'set', settings: copy(tt.BASE), preset: rInfo.active });
   var wrong = copy(base); wrong.smallHide = '01000000';   // the large clock cannot hide
   check('marks out of step are dropped (worked out again)', S.normalize(S.withDefaults(wrong)).smallHide === undefined && S.forModel(wrong, duo).layout === 'HTTLKH');
   var few = copy(base); few.smallHide = '00000001';      // one mark where two rows must go
-  check('too few marks: worked out instead', S.forModel(few, duo).layout === 'HTTLKH');
+  check('too few marks (a row added on another watch): kept, and one more hidden', S.forModel(few, duo).layout === 'HTTLZK', S.forModel(few, duo).layout);
+  var many = copy(base); many.smallHide = '00001110';   // three marks where two rows go (a row removed elsewhere)
+  check('too many marks: the one chosen last shows again (the meeting)', S.forModel(many, duo).layout === 'HTTLKH', S.forModel(many, duo).layout);
   var bad = copy(base); bad.light = 'yes';
   check('light must be on or off', S.validate(bad, tt.TZ_KNOWN, tt.BADGE_ICONS).some(function (e) { return /light/.test(e); }));
   check('a face without light reads as off', S.withDefaults((function () { var x = copy(base); delete x.light; return x; })()).light === false);

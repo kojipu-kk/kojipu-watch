@@ -56,6 +56,9 @@ if PLAT == 'gabbro':   # 9 rows on Glance (the weather, the meeting title), 8 on
     # (measured: on the wider round rows the meeting title fits, so only the weather scrolls)
     GLANCE_BANDS = {'Glance': ((20, 92, 240, 112),), 'Widgets': ((80, 188, 240, 212),)}
     GLANCE_COLON = (104, 40, 114, 80)   # the Main Clock's colon: it blinks, so the loop ends on a frame where it shows
+if PLAT == 'flint':   # 6 rows (measured: the weather word and the meeting title scroll; the badge fits)
+    GLANCE_BANDS = {'Glance': ((26, 86, 86, 106), (67, 114, 141, 134))}
+    GLANCE_COLON = (68, 40, 75, 80)
 
 
 def log(*a):
@@ -135,7 +138,20 @@ def log_lines():
 LOCAL_WX = {'weatherIcon', 'weatherCond', 'temperature', 'sun', 'rain', 'hiLo', 'aqi', 'weatherHere'}
 
 
+def duo_view(face):
+    """The face as the Pebble 2 Duo shows it (settings.js forModel: 6 rows), in the stored shape."""
+    js = ("var S=require(process.argv[1]),f=JSON.parse(process.argv[2]);"
+          "var w=S.normalize(S.withDefaults(S.fromRows(f).face));"
+          "process.stdout.write(JSON.stringify(S.toRows(S.forModel(w,S.model('flint')))));")
+    r = subprocess.run(['node', '-e', js, os.path.join(REPO, 'src', 'pkjs', 'settings.js'), json.dumps(face)], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit('FAIL the Duo view of a face: ' + r.stderr[-300:])
+    return json.loads(r.stdout)
+
+
 def shows_local_weather(face):
+    if PLAT == 'flint':   # only what the Duo's 6 rows show asks for the weather here
+        face = duo_view(face)
     if ((face.get('colors') or {}).get('mode')) == 'temperature':
         return True
     kinds = [it if isinstance(it, str) else it.get('type') if isinstance(it, dict) else None   # 'steps' or {'type': ...}
@@ -493,7 +509,8 @@ def glance(args):
         pebble('emu-battery', '--percent', '80')
         pebble('emu-steps', '7340')
         log('the watch runs at %s %s time, the phone is there, for the capture' % (GLANCE_TIME, zone))
-        parts = asyncio.run(capture(url, zone, [('Glance', face), ('Widgets', dict(widgets(), glance=SHORT_GLANCE))], record_glance))
+        two = [('Glance', face)] + ([] if PLAT == 'flint' else [('Widgets', dict(widgets(), glance=SHORT_GLANCE))])   # the Duo hides Widgets' notification row: nothing moves there
+        parts = asyncio.run(capture(url, zone, two, record_glance))
         frames = [f for part in parts for f in part]
     finally:
         for undo in (('emu-set-time', time.strftime('%H:%M:%S')), ('emu-set-location', '--clear')):

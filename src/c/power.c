@@ -22,7 +22,13 @@ bool s_show_hr = true;                // hidden in QUIET
 bool s_secs_active = false;
 int  s_secs_zeros = 0;                // :00 crossings seen since the shake
 bool s_secs_stopping = false;         // last :00 shown — blank on the next tick
-int  secs_mode(void) { int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m; }
+int  secs_mode(void) {
+#if defined(PBL_PLATFORM_FLINT)
+    return SECS_OFF;   // the Duo's large clock has no room for seconds: no per-second redraws or :00 buzz
+#else
+    int m = (s_opts & OPT_SECS_MASK) >> OPT_SECS_SHIFT; return m > SECS_ALWAYS ? SECS_GLANCE : m;
+#endif
+}
 int  s_health_every = 0;              // health items refresh: 0 auto, 10 or 60 s
 // LOW POWER: below s_low_pct battery (not charging) the face slows down like quiet mode but
 // keeps the Glance: no seconds, no live heart rate, each long text scrolls once, health once a

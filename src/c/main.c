@@ -73,7 +73,7 @@ static void load_persist(void) {
         if (len > 0 && theme_parse(b, len, &t)) s_theme = t;
     }
     if (persist_exists(PK_LAYOUT)) {
-        char l[SLOTS + 1] = "";
+        char l[SLOTS + 4] = "";   // room past this watch's rows: a longer stored layout is seen as one, never cut to fit
         persist_read_string(PK_LAYOUT, l, sizeof(l));
         if (strchr(l, 'D') && !rows_read) {   // an old layout keeps the slot rows it had then
             static const uint8_t OLD_ROWS[MAX_ROWS][3] = { { IT_HR, IT_STATUS, IT_BATT }, { IT_STEPS, 0, IT_DIST }, { IT_SLEEP, 0, IT_KCAL } };

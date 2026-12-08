@@ -394,7 +394,7 @@
       </div>
       <div id="grp-face">
       <label class="row"><span data-t="timeAlign">Large time</span><select id="optTimeAlign"></select></label>
-      <label class="row"><span data-t="seconds">Seconds</span><select id="optSeconds"></select></label>
+      <label class="row" id="secondsRow"><span data-t="seconds">Seconds</span><select id="optSeconds"></select></label>
       <label class="row"><span data-t="clockStatus">Status icons beside the time</span><input type="checkbox" class="toggle" id="optClockStatus"></label>
       <p class="hint" data-t="bigHint"></p>
       </div>
@@ -1173,6 +1173,8 @@
   // unit. Slot rows (H), time rows (Z) and place weather (W) carry their own settings.
   var ROWKEY = { H: 'slotRows', Z: 'timeRows', W: 'weatherRows' };
   var MAX = { H: 7, Z: 7, W: 4 };
+  // Rows a unit takes on this watch's face: the large clock 2, a row the Duo hides 0.
+  function shownRows(x) { return x.hide && watch().maxSlots < 8 ? 0 : x.s === 'TT' ? 2 : 1; }
   function units() {   // hide: the Duo leaves the row out (it stays in the face)
     var l = s.layout, out = [], k = { H: 0, Z: 0, W: 0 }, hm = typeof s.smallHide === 'string' && s.smallHide.length === l.length ? s.smallHide : '';
     for (var i = 0; i < l.length; i++) {
@@ -1272,15 +1274,18 @@
       // two rows from one: an empty row below (or anywhere) goes, else the row below
       var flat = [];
       u.forEach(function (x, i) { flat.push(x); if (x.two) flat.push({ s: 'E', row: null }); });
-      var at = flat.indexOf(u[n]), drop = -1;
-      for (var j = at + 1; j < flat.length && drop < 0; j++) if (flat[j].s === 'E') drop = j;
-      for (var k = flat.length - 1; k >= 0 && drop < 0; k--) if (flat[k].s === 'E' && k !== at) drop = k;
-      if (drop < 0) drop = at + 1 < flat.length ? at + 1 : at - 1;
+      // on the Duo only a row it shows (a hidden row and what it holds stay in the preset)
+      var at = flat.indexOf(u[n]), drop = -1, small = watch().maxSlots < 8;
+      var free = function (j) { return j !== at && !(small && flat[j].hide); };
+      for (var j = at + 1; j < flat.length && drop < 0; j++) if (flat[j].s === 'E' && free(j)) drop = j;
+      for (var k = flat.length - 1; k >= 0 && drop < 0; k--) if (flat[k].s === 'E' && free(k)) drop = k;
+      for (var b = at + 1; b < flat.length && drop < 0; b++) if (free(b)) drop = b;
+      for (var a = at - 1; a >= 0 && drop < 0; a--) if (free(a)) drop = a;
       flat.splice(drop, 1);
       unitsOut = flat;
       var target = u[n];
     } else {
-      if (letter !== 'E' && !ROWKEY[letter]) u.forEach(function (x, i) { if (i !== n && (x.s === letter || (letter === 'M' && x.s === 'TT'))) u[i] = { s: 'E', row: null, two: x.s === 'TT' }; });
+      if (letter !== 'E' && !ROWKEY[letter]) u.forEach(function (x, i) { if (i !== n && (x.s === letter || (letter === 'M' && x.s === 'TT'))) u[i] = { s: 'E', row: null, two: x.s === 'TT', hide: x.hide }; });
       var row = null;
       if (letter === 'H') row = cur.s === 'H' ? resizeRow(cur.row, size) : resizeRow(fillRows(s.slotRows.concat([null])).pop(), size);
       else if (ROWKEY[letter]) row = cur.s === letter ? cur.row : place || newPlace(letter);
@@ -1635,7 +1640,7 @@
     var peek = el('div', 'rowpeek');
     function drawPeek() {
       var all = units(), i = 0;
-      for (var q = 0; q < n && q < all.length; q++) i += all[q].s === 'TT' ? 2 : 1;
+      for (var q = 0; q < n && q < all.length; q++) i += shownRows(all[q]);
       // the main preview's scale (whole device pixels per face pixel), narrower only where the sheet is
       var dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.floor(1.5 * dpr)) / dpr;
       var pn = peek.parentNode, cs = pn ? getComputedStyle(pn) : null;
@@ -1656,7 +1661,7 @@
       var body = sh.body; body.innerHTML = '';
       body.appendChild(peek);
       var all = units(), x = all[n], first = 1;
-      for (var q = 0; q < n; q++) first += all[q].s === 'TT' ? 2 : 1;
+      for (var q = 0; q < n; q++) first += shownRows(all[q]);
       var head = body.parentNode.querySelector('.sheethead h3');   // the row may have moved: title follows it
       if (head) head.textContent = t('rowTitle') + ' ' + (x.s === 'TT' ? first + '–' + (first + 1) : first);
       // First how many slots the row has; a full-width complication needs the whole row (1 slot).
@@ -2162,8 +2167,8 @@
   }
   var rowPeek = null;
   // The rows' lines on the face (as renderPreview draws them): the top and bottom of the row at slot i.
-  function rowBand(i) {
-    var l = s.layout, lines = geometry(l).lines;
+  function rowBand(i) {   // the rows as this watch shows them (the Duo: without its hidden ones)
+    var l = fitToWatch(copy(s)).layout, lines = geometry(l).lines;
     return [lines[i], l[i] === 'T' ? lines[i + 2] : lines[i + 1]];
   }
 
@@ -2587,6 +2592,7 @@
     // black and white (the Pebble 2 Duo): the Light switch in place of the colours
     $('lightRow').hidden = $('lightHint').hidden = watch().color !== false;
     $('colorBody').hidden = watch().color === false;
+    $('secondsRow').hidden = watch().maxSlots < 8;   // the Duo's large clock has no room for seconds (power.c secs_mode)
     $('optLight').checked = !!s.light;
     $('optExtraRow').checked = s.layout.length === 9;
     var lp = $('optLowPower'); lp.innerHTML = '';
@@ -2918,17 +2924,20 @@
     for (var i = 0; i < l.length; i++) if (h[i] === '1' && (l[i] === 'T' || l[i] === 'M')) return false;
     return true;
   }
-  function hideFor(l, slots) {
-    var h = l.split('').map(function () { return '0'; }), left = l.length - slots;
+  function hideFor(l, slots, from) {   // from: marks to keep (more added, or the last-chosen dropped)
+    var h = (from || l.replace(/./g, '0')).split(''), left = l.length - slots - (h.join('').split('1').length - 1);
     'EZWXNLKH'.split('').forEach(function (c) {
       for (var i = l.length - 1; i >= 0 && left > 0; i--) if (l[i] === c && h[i] === '0') { h[i] = '1'; left--; }
+    });
+    'HKLNXWZE'.split('').forEach(function (c) {
+      for (var i = 0; i < l.length && left < 0; i++) if (l[i] === c && h[i] === '1') { h[i] = '0'; left++; }
     });
     return h.join('');
   }
   function smallHide(n) {
     var l = String(n.layout || ''), slots = watch().maxSlots;
     if (slots >= 8 || l.length <= slots) return l.replace(/./g, '0');
-    return hideOK(n.smallHide, l) && n.smallHide.split('1').length - 1 === l.length - slots ? n.smallHide : hideFor(l, slots);
+    return hideFor(l, slots, hideOK(n.smallHide, l) ? n.smallHide : null);
   }
   function fitToWatch(n) {
     var m = watch(), l = String(n.layout || '');

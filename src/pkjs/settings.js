@@ -397,10 +397,15 @@ function hideOK(h, l) {
   for (var i = 0; i < l.length; i++) if (h[i] === '1' && (l[i] === 'T' || l[i] === 'M')) return false;
   return true;
 }
-function hideFor(l, slots) {
-  var h = l.split('').map(function () { return '0'; }), left = l.length - slots;
+// from: the face's marks, kept: too few (a row added on another watch) get more in the order
+// above, too many lose the ones that order would choose last.
+function hideFor(l, slots, from) {
+  var h = (from || l.replace(/./g, '0')).split(''), left = l.length - slots - count(h.join(''), '1');
   HIDE_ORDER.split('').forEach(function (c) {
     for (var i = l.length - 1; i >= 0 && left > 0; i--) if (l[i] === c && h[i] === '0') { h[i] = '1'; left--; }
+  });
+  HIDE_ORDER.split('').reverse().forEach(function (c) {
+    for (var i = 0; i < l.length && left < 0; i++) if (l[i] === c && h[i] === '1') { h[i] = '0'; left++; }
   });
   return h.join('');
 }
@@ -417,7 +422,7 @@ function forModel(w, m) {
     l = l.slice(0, i) + l.slice(i + 1);
   };
   if (m.maxSlots < SLOTS && l.length > m.maxSlots) {   // the Duo: the rows the face hides there (or the worked-out ones)
-    var h = hideOK(o.smallHide, l) && count(o.smallHide, '1') === l.length - m.maxSlots ? o.smallHide : hideFor(l, m.maxSlots);
+    var h = hideFor(l, m.maxSlots, hideOK(o.smallHide, l) ? o.smallHide : null);
     for (var j = l.length - 1; j >= 0; j--) if (h[j] === '1') drop(j);
   } else if (l.length === m.maxSlots + 1) {
     var i = l.length - 1;
