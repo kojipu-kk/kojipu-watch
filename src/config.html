@@ -2086,7 +2086,8 @@
       case 'Z': return s.timeRows[r] ? zoneRowHTML(s.timeRows[r], r, p, h) : '';
       // with the happy face on, the sample is a clear day so the face shows
       case 'W': return s.weatherRows[r] ? (s.weatherRows[r].happyClear ? wxHTML(s.weatherRows[r].code, GLYPH.happy, 'Clear', p, h) : wxHTML(s.weatherRows[r].code, r % 2 ? WXGLYPH.rain : WXGLYPH.cloud, r % 2 ? 'Rain' : 'Cloudy', p, h)) : '';
-      case 'K': return '<span style="top:' + topFor(19, h) + 'px;left:8px">' + span('f19 acc', '10') + span('f19' + (s.colonAccent ? '' : ' acc'), ':') + span('f19 acc', '00') + span('f19', ' MEETING') + '</span>';
+      // the title is cut just inside the outline, as on the watch (draw.c cal_update_proc: up to the frame line)
+      case 'K': return '<span style="top:' + topFor(19, h) + 'px;left:8px;max-width:' + (screenW() - 12) + 'px;overflow:hidden;white-space:nowrap">' + span('f19 acc', '10') + span('f19' + (s.colonAccent ? '' : ' acc'), ':') + span('f19 acc', '00') + span('f19', ' MEETING') + '</span>';
       case 'N': {   // without the count the app and the title swap colours (they still alternate)
         var nc = s.notifCount !== false;
         return txt(24, GLYPH.bell, h, 'left:8px', 'acc') + (nc ? txt(24, '3', h, 'left:' + (8 + 18) + 'px') : '') +
