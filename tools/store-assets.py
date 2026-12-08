@@ -26,7 +26,7 @@ from playwright.async_api import async_playwright
 from PIL import Image, ImageDraw, ImageFont
 from store_faces import FACES, ROUND_FACES, SHORT_GLANCE, everyday, extra_row, widgets
 
-# The model: emery (Time 2, the default) or gabbro (Round 2): env PLAT=gabbro tools/store-assets.sh
+# The model: emery (Time 2, the default), gabbro (Round 2) or flint (Pebble 2 Duo): env PLAT=gabbro tools/store-assets.sh
 PLAT = os.environ.get('PLAT', 'emery')
 SIZE = {'emery': (200, 228), 'gabbro': (260, 260), 'flint': (144, 168)}[PLAT]
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -355,6 +355,8 @@ async def capture(url, watch_tz, faces=FACES, shoot=None):
                     face = dict({'badge': {'icon': '', 'text': ''}}, **((f(watch_tz) if callable(f) else f) if f is not None else everyday(watch_tz)), version=1)
                     if PLAT == 'gabbro' and face.get('seconds') == 'always':
                         face['seconds'] = 'glance'   # the round emulator's link stalls while the seconds redraw every second
+                    if PLAT == 'flint':   # black and white: dark and Light take turns (Simon, 2026-12-08)
+                        face['light'] = i % 2 == 1
                     pg, errs = await open_page(b, url)
                     await import_face(pg, face, name)
                     since = await save_delivered(pg, name, preset, shows_local_weather(face))
