@@ -28,7 +28,7 @@ void rows_dirty_if(bool (*has)(int id)) {
 bool is_hr_item(int id) { return id == IT_HR; }
 static int s_line[SLOTS + 1];            // y of each slot's top line; s_line[SLOTS] = bottom edge
 int line_y(int i) { return s_line[i]; }
-int s_slots = 8;
+int s_slots = BASE_SLOTS;
 uint8_t s_row_short[MAX_ROWS];   // round: 1 always centred (9 rows' caps), 2 when a slot shows nothing
 #ifdef PBL_ROUND
 static int isqrt(int n) {
@@ -67,7 +67,7 @@ static void compute_lines(void) {
         for (int i = 0; i <= 8; i++) s_line[i] = RND_C - 4 * SLOT_PITCH + i * SLOT_PITCH;
     }
 #else
-    int y = 2;
+    int y = PBL_DISPLAY_HEIGHT - SLOTS * SLOT_PITCH + 1 >= 4 ? 2 : 0;   // the Duo's 6 rows fill its 168 px: no margin
     for (int i = 0; i < SLOTS; i++) { s_line[i] = y; y += SLOT_PITCH - (i == shrink ? 1 : 0); }
     s_line[SLOTS] = y;                               // 225
 #endif
@@ -75,7 +75,7 @@ static void compute_lines(void) {
 // Quick View: the timeline peek covers the bottom of the screen. The rows it would cut are
 // hidden and the frame closes above it: s_cut is how many slots still show (all: SLOTS).
 int s_vis_bottom = 10000;          // the visible area's bottom (the screen's when nothing covers it)
-int s_cut = 8;
+int s_cut = BASE_SLOTS;
 void compute_cut(void) {
     int c = s_slots;
     while (c > 0 && s_line[c] > s_vis_bottom) c--;   // a row stays when its inside fits (its bottom line may sit at the edge)
@@ -112,7 +112,7 @@ static Layer *mk_layer(GRect frame, LayerUpdateProc proc, Layer *root) {
 }
 bool layout_ok(const char *l) {
     int n = (int)strlen(l);
-    if (n != 8 && n != SLOTS) return false;   // round: 9 with the extra row
+    if (n != BASE_SLOTS && n != SLOTS) return false;   // round: 9 with the extra row
     int seen[128] = {0};
     for (int i = 0; i < n; i++) {
         char c = l[i];

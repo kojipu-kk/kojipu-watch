@@ -126,6 +126,12 @@ static uint8_t accent_now(void) {
 void theme_refresh(void) {
     GColor bg = { s_theme.bg }, fg = { s_theme.fg }, acc = { accent_now() };
     if (s_theme.mode & ACC_ALL_TEXT) fg = acc;   // all text in the accent (readable at 3:1)
+#ifdef PBL_BW
+    // The Duo shows two colours: a light theme (the Light switch) is black on white, any other
+    // white on black, and every text and accent takes the colour opposite the background.
+    bg = lum(bg) >= 5000 ? GColorWhite : GColorBlack;
+    fg = acc = gcolor_equal(bg, GColorWhite) ? GColorBlack : GColorWhite;
+#endif
     if (gcolor_equal(bg, s_bg) && gcolor_equal(fg, s_fg) && gcolor_equal(acc, s_acc)) return;
     s_bg = bg; s_fg = fg; s_acc = acc;
     if (s_window) {

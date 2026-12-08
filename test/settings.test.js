@@ -957,6 +957,26 @@ ask({ type: 'set', settings: copy(tt.BASE), preset: rInfo.active });
   check('places weather: a reply short of a place is an error, not "on the watch"', /parse error/.test(short) && !/on the watch/.test(short), short);
   check('places weather: a full reply ends "on the watch"', /places weather on the watch/.test(good) && !/failed|error/.test(good), good);
 })();
+// The Pebble 2 Duo: 6 rows (empty, time, place weather, text, notification rows go first, slot
+// rows last), black and white (the Light switch), no heart rate; the saved face is unchanged.
+(function () {
+  var duo = S.model('flint'), base = S.normalize(S.withDefaults(copy(tt.BASE)));
+  var f = S.forModel(base, duo);
+  check('Duo: the default face keeps day, clock, weather, meeting, bottom row', f.layout === 'HTTLKH', f.layout);
+  check('Duo: its slot rows are the first and last', JSON.stringify(f.slotRows.map(function (r) { return r[0]; })) === JSON.stringify([base.slotRows[0][0], f.slotRows[1][0]]) && f.timeRows.length === 0, JSON.stringify(f.slotRows));
+  check('Duo: no heart rate item', [].concat.apply([], f.slotRows).every(function (x) { return S.HR_ITEMS.indexOf(x) < 0; }));
+  check('Duo: white on black by default', f.colors.bg === 'black' && f.colors.mode === 'none' && COL.validate(f.colors).length === 0, JSON.stringify(f.colors));
+  var lit = copy(base); lit.light = true;
+  check('Duo: Light is black on white', S.forModel(lit, duo).colors.bg === 'white');
+  check('Time 2 and Round 2 keep their colours with Light on', JSON.stringify(S.forModel(lit, S.model('emery')).colors) === JSON.stringify(base.colors) &&
+    JSON.stringify(S.forModel(lit, S.model('gabbro')).colors) === JSON.stringify(base.colors));
+  check('Duo: the saved face is not changed', JSON.stringify(base) === JSON.stringify(S.normalize(S.withDefaults(copy(tt.BASE)))));
+  var nine = copy(base); nine.layout = 'HTTLZZKHH'; nine.slotRows.push(['battery']);
+  check('Duo: a 9-row face comes down to 6 too', S.forModel(nine, duo).layout.length === 6, S.forModel(nine, duo).layout);
+  var bad = copy(base); bad.light = 'yes';
+  check('light must be on or off', S.validate(bad, tt.TZ_KNOWN, tt.BADGE_ICONS).some(function (e) { return /light/.test(e); }));
+  check('a face without light reads as off', S.withDefaults((function () { var x = copy(base); delete x.light; return x; })()).light === false);
+})();
 check('unknown type', ask({ type: 'nope' }).ok === false);
 check('no message', ask(null).ok === false);
 

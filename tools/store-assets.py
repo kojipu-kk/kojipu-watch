@@ -28,7 +28,7 @@ from store_faces import FACES, ROUND_FACES, SHORT_GLANCE, everyday, extra_row, w
 
 # The model: emery (Time 2, the default) or gabbro (Round 2): env PLAT=gabbro tools/store-assets.sh
 PLAT = os.environ.get('PLAT', 'emery')
-SIZE = {'emery': (200, 228), 'gabbro': (260, 260)}[PLAT]
+SIZE = {'emery': (200, 228), 'gabbro': (260, 260), 'flint': (144, 168)}[PLAT]
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, 'store')
 SHOTS = os.path.join(OUT, 'screenshots')

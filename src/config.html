@@ -328,6 +328,9 @@
 
     <section>
       <h2 data-t="colorsTitle">Colours</h2>
+      <label class="row" id="lightRow" hidden><span data-t="light">Light (black on white)</span><input type="checkbox" class="toggle" id="optLight"></label>
+      <p class="hint" id="lightHint" data-t="lightHint" hidden></p>
+      <div id="colorBody">
       <div class="row"><span data-t="background">Background</span><span id="bgName" class="hint"></span></div>
       <div class="swatches" id="bgSwatches"></div>
       <div id="customRows">
@@ -343,6 +346,7 @@
       <p class="hint" id="accStripNote" hidden></p>
       <label class="row" id="allAccRow"><span data-t="allAccent">All text in the accent colour</span><input type="checkbox" class="toggle" id="optAllAcc"></label>
       <p class="hint" data-t="colorsHint">Only colours that read well on the background are offered.</p>
+      </div>
     </section>
 
     <section>
@@ -541,6 +545,7 @@
       rainWarn: 'Rain warning', rainLevels: { 0: 'Off', 40: 'From 40%', 60: 'From 60%', 80: 'From 80%' }, rainBuzz: 'Buzz when a rain warning starts',
       rainHint: "When rain is likely in the next 3 hours, the row lights up with the chance and when it starts. The buzz is three short pulses, once per warning, and never during Do Not Disturb.",
       happyClear: 'Happy face for clear weather',
+      light: 'Light (black on white)', lightHint: 'This watch shows two colours: white on black, or black on white with Light on. The colour settings apply on colour watches.',
       extraRow: 'Extra row', extraRowHint: 'The round watch: the short pieces of the circle above and below the rows become rows too, 9 in all, the top and bottom ones narrow.',
       lowPower: 'Low power mode', lowPowerOpts: function (n) { return n ? 'Below ' + n + '%' : 'Off'; },
       lowPowerHint: 'Below this battery level, and not charging, the face saves power: no seconds and no live heart rate, long text scrolls once, health items update once a minute, and the phone sends updates less often, as at night. A wrist shake still brings the Glance.',
@@ -701,6 +706,7 @@
       rainWarn: '雨の警告', rainLevels: { 0: 'オフ', 40: '40% から', 60: '60% から', 80: '80% から' }, rainBuzz: '雨の警告の開始時に振動',
       rainHint: "3時間以内に雨が降りそうなとき、この行が反転し、降水確率と降り始めの時刻を表示します。振動は警告ごとに1回（短く3回）で、おやすみモード中は振動しません。",
       happyClear: '晴れの日はスマイル',
+      light: 'ライト（白地に黒）', lightHint: 'このウォッチは白と黒の 2 色で表示します。ライトをオンにすると白地に黒になります。カラー設定はカラーのウォッチで使われます。',
       extraRow: '追加の行', extraRowHint: '丸型ウォッチ: 行の上下にある円の小さな部分も行になり、全部で 9 行になります（一番上と下は幅が狭い行）。',
       lowPower: '省電力モード', lowPowerOpts: function (n) { return n ? n + '% 未満' : 'オフ'; },
       lowPowerHint: 'バッテリーがこの値を下回り、充電していないときは省電力になります。秒とリアルタイムの心拍数は表示せず、長い文字は 1 回だけスクロールし、健康データは 1 分ごとに更新し、スマートフォンからの更新は夜間と同じく少なくなります。手首を振るとグランスは表示されます。',
@@ -903,7 +909,8 @@
   // ---- the watch ---------------------------------------------------------------
   // What the watch can show (the phone tells): the round Round 2 can have a 9th row; it and the
   // Pebble 2 Duo have no heart rate sensor. Before a phone that says, the Time 2.
-  function watch() { return (info && info.watch) || { round: false, heartRate: true, color: true, maxSlots: 8 }; }
+  function watch() { return (info && info.watch) || { round: false, heartRate: true, color: true, maxSlots: 8, w: 200, h: 228 }; }
+  function screenW() { return watch().w || (watch().round ? 260 : 200); }
   var HR_ITEMS = ['heartRate', 'heartRateAvg', 'heartRateRange'];
   // The face's geometry as the watch draws it (layout.c): each slot's top line, the frame's
   // band, and each row's box (x, width: the Time 2's 0 and 200; round, the circle's width where
@@ -912,9 +919,9 @@
   var RC = 130, RR = 128;
   function rndHalf(y) { var d = Math.abs(y - RC); return d >= RR ? 0 : Math.floor(Math.sqrt(RR * RR - d * d)); }
   function geometry(l) {
-    var n = l.length, lines = [], i, g = { round: watch().round, n: n, w: 200, h: 228 };
+    var n = l.length, lines = [], i, g = { round: watch().round, n: n, w: screenW(), h: watch().h || 228 };
     if (!g.round) {
-      var shrink = l.indexOf('T') + 1, y = 2;
+      var shrink = l.indexOf('T') + 1, y = g.h - n * 28 + 1 >= 4 ? 2 : 0;   // the Duo's 6 rows fill its screen
       for (i = 0; i < n; i++) { lines.push(y); y += 28 - (i === shrink ? 1 : 0); }
       lines.push(y);
     } else if (n === 9) {
@@ -926,7 +933,7 @@
     g.lines = lines;
     g.box = function (i) {   // slot i's row (the big time: both slots)
       var top = lines[i], bottom = l[i] === 'T' ? lines[i + 2] : lines[i + 1];
-      if (!g.round) return { x: 0, w: 200, top: top, h: bottom - top };
+      if (!g.round) return { x: 0, w: g.w, top: top, h: bottom - top };
       if (n === 9 && (i === 0 || i === 8)) {
         var hf = rndHalf(RC - 121), yy = i === 0 ? lines[1] - 28 : lines[8];
         return { x: RC - hf - 2, w: 2 * hf + 4, top: yy, h: 28 };
@@ -955,7 +962,7 @@
 
   // ---- slot rows: 1, 2 or 3 items per 'H' in the layout (same rules as settings.js) ----
   // One slot sits on the left; two on the left and right; three on the left, middle, right.
-  var MAX_ROWS = 7, ROW_W = 184, GAP = 4;
+  var MAX_ROWS = 7, ROW_W = 184, GAP = 4;   // ROW_W: the Time 2's (the round's middle rows; rowWidth per watch)
   var DEFAULT_ROWS = [['day', 'badge', 'date'], ['heartRate', 'status', 'battery'], ['steps', 'distance'], ['sleep', 'calories']];
   function items() { var hr = watch().heartRate; return (info.items || []).filter(function (x) { return hr || HR_ITEMS.indexOf(x) < 0; }); }
   function rowCount(l) { return l.split('H').length - 1; }
@@ -1033,7 +1040,7 @@
   // Slot row i's room: the Time 2's are all ROW_W; the round watch's follow the circle (the
   // watch's row layer, layout.c apply_layout: its box less 8 on each side).
   function rowWidth(i) {
-    if (!watch().round || i === undefined || i < 0) return ROW_W;
+    if (!watch().round || i === undefined || i < 0) return screenW() - 16;   // the Time 2's 184, the Duo's 128
     var l = s.layout, k = -1;
     for (var j = 0; j < l.length; j++) if (l[j] === 'H' && ++k === i) return geometry(l).box(j).w - 16;
     return ROW_W;
@@ -1822,8 +1829,9 @@
     return '<span class="f' + size + (cls ? ' ' + cls : '') + '" style="top:' + topFor(size, h) + 'px;' + pos + '">' + esc(text) + '</span>';
   }
   // Monospace digits like draw_mono(): every digit (or blank) in a fixed cell.
-  function mono(size, str, h, x, digitCls, sepCls, sepW) {
+  function mono(size, str, h, x, digitCls, sepCls, sepW, gap) {   // gap: between characters (the font's own by default)
     var c = CELL[size], out = '', top = topFor(size, h);
+    if (gap !== undefined) c = [c[0], c[1], gap];
     for (var i = 0; i < str.length; i++) {
       var ch = str[i], sep = ch === ':' || ch === '/';
       out += '<span class="f' + size + ' ' + ((sep ? sepCls : digitCls) || '') + '" style="top:' + top + 'px;left:' + x + 'px">' + esc(ch === ' ' ? '' : ch) + '</span>';
@@ -1831,8 +1839,9 @@
     }
     return out;
   }
-  function monoW(size, str, sepW) {
+  function monoW(size, str, sepW, gap) {
     var c = CELL[size], w = 0;
+    if (gap !== undefined) c = [c[0], c[1], gap];
     for (var i = 0; i < str.length; i++) w += ((str[i] === ':' || str[i] === '/') ? (sepW || c[1]) : c[0]) + (i ? c[2] : 0);
     return w;
   }
@@ -2016,20 +2025,29 @@
       if (row.icon === 'weather' && !row.city) g = '';
       right = (g ? txt(24, g, h, 'left:' + ix + 'px') : '') + (row.weather && row.city ? tempHTML(c, p, h) : '');
     }
+    if (screenW() - 8 - ix < 30) right = '';   // the Duo's narrow row: only the code and the time (draw.c zrow_draw)
     return txt(24, row.code, h, 'left:8px', 'acc') + mono(24, hm(hr, 34, p), h, 56, '', s.colonAccent ? 'acc' : '') + right;
   }
   function wxHTML(code, glyph, cond, p, h) {   // [code] icon condition ... temperature
     var x = 8, out = '';
     if (code) { out += txt(24, code, h, 'left:8px', 'acc'); x = 56; }
     if (glyph) { out += txt(24, glyph, h, 'left:' + x + 'px', code ? '' : 'acc'); x += 18; }   // icon width + 4
-    return out + '<span style="top:' + (topFor(19, h) - 1) + 'px;left:' + x + 'px">' + span('f19', cond) + '</span>' +
-      '<span style="top:' + (topFor(19, h) - 1) + 'px;right:8px">' + span('f19 acc', (p.f ? 70 : 21) + '°') + span('f19', p.f ? 'F' : 'C') + '</span>';
+    var temp = span('f19 acc', (p.f ? 70 : 21) + '°') + span('f19', p.f ? 'F' : 'C'), m = $('measure');
+    m.innerHTML = temp;
+    var room = screenW() - 8 - Math.ceil(m.getBoundingClientRect().width) - 4 - x;   // the word is cut before the temperature, as on the watch
+    return out + '<span style="top:' + (topFor(19, h) - 1) + 'px;left:' + x + 'px;max-width:' + Math.max(0, room) + 'px;overflow:hidden;white-space:nowrap">' + span('f19', cond) + '</span>' +
+      '<span style="top:' + (topFor(19, h) - 1) + 'px;right:8px">' + temp + '</span>';
   }
   function rowHTML(letter, p, h, r) {
     switch (letter) {
       case 'T': {
         // Left-aligned like the watch; centred only in 12 h, or 24 h with seconds off.
         var big = hm(21, 34, p).replace(/^ /, ''), tw = monoW(48, big), x0 = 8;
+        // The Duo's 144 px hold the time alone: centred, without the digit gaps (draw.c)
+        if (monoW(48, '00:00') + 4 + monoW(24, ':00') > screenW()) {
+          var nw = monoW(48, big, undefined, 0);
+          return mono(48, big, h, Math.floor((screenW() - nw) / 2), '', s.colonAccent ? 'acc' : '', undefined, 0);
+        }
         if (s.timeAlign === 'center' && (p.h12 || s.seconds === 'off')) {
           var hasSlot = p.h12 || s.seconds !== 'off' || s.clockStatus;
           x0 = Math.floor((geometry(s.layout).box(s.layout.indexOf('T')).w - (tw + (hasSlot ? 4 + monoW(24, ':00') : 0))) / 2);
@@ -2549,6 +2567,10 @@
     ml.value = typeof s.meetingLead === 'number' ? s.meetingLead : info.optionDefaults.meetingLead;
     $('optLeadZero').checked = s.leadingZero;
     $('extraRowRow').hidden = $('extraRowHint').hidden = watch().maxSlots < 9;
+    // black and white (the Pebble 2 Duo): the Light switch in place of the colours
+    $('lightRow').hidden = $('lightHint').hidden = watch().color !== false;
+    $('colorBody').hidden = watch().color === false;
+    $('optLight').checked = !!s.light;
     $('optExtraRow').checked = s.layout.length === 9;
     var lp = $('optLowPower'); lp.innerHTML = '';
     info.choices.lowPower.forEach(function (v) { var o = el('option', '', t('lowPowerOpts')(v)); o.value = v; lp.appendChild(o); });
@@ -2635,6 +2657,7 @@
   $('optClockStatus').onchange = function () { s.clockStatus = this.checked; markDirty(); };
   $('optDndIcon').onchange = function () { s.dndIcon = this.checked; markDirty(); };
   $('optColonBlink').onchange = function () { s.colonBlink = this.checked; markDirty(); };
+  $('optLight').onchange = function () { s.light = this.checked; markDirty(); renderColors(); renderPreview(); };
   $('optCalSource').onchange = function () {
     s.calendarSource = this.value; markDirty(); renderOptions();
     refreshInfo();
@@ -2716,7 +2739,15 @@
     bt.setAttribute('aria-label', title); bt.onclick = click;
     return bt;
   }
-  function renderColors() {
+  // Black and white (the Pebble 2 Duo): white on black, or black on white with Light on; every
+  // text and accent in the one colour (text.c theme_refresh).
+  function bwFace(f, light) {
+    if (watch().color !== false) return;
+    var bg = light ? '#FFFFFF' : '#000000', fg = light ? '#000000' : '#FFFFFF';
+    f.style.setProperty('--bg', bg); f.style.setProperty('--fg', fg); f.style.setProperty('--acc', fg);
+  }
+  function renderColors() { renderColorsAll(); bwFace($('face'), s.light); }
+  function renderColorsAll() {
     var c = s.colors, P = pal();
     var bgs = $('bgSwatches'); bgs.innerHTML = '';
     P.order.forEach(function (id) {
@@ -2865,15 +2896,21 @@
   function freeItem(used) { return FREE_ITEMS.filter(function (x) { return used.indexOf(x) < 0; })[0] || null; }
   function fitToWatch(n) {
     var m = watch(), l = String(n.layout || '');
-    if (l.length > m.maxSlots) {
-      var i = l.length - 1;
-      while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+    var drop = function (i) {   // as settings.js forModel
       var c = l[i], k = l.slice(0, i).split(c).length - 1;
       if (c === 'Z') n.timeRows.splice(k, 1);
       if (c === 'W') n.weatherRows.splice(k, 1);
       if (c === 'H') n.slotRows.splice(k, 1);
-      n.layout = l.slice(0, i) + l.slice(i + 1);
+      l = l.slice(0, i) + l.slice(i + 1);
+    };
+    if (l.length === m.maxSlots + 1) {
+      var i = l.length - 1;
+      while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+      drop(i);
     }
+    'EZWXNLKH'.split('').forEach(function (c) { while (l.length > m.maxSlots && l.lastIndexOf(c) >= 0) drop(l.lastIndexOf(c)); });
+    n.layout = l;
+    if (m.color === false) n.colors = { bg: n.light ? 'white' : 'black', accent: 'red', mode: 'none' };
     if (m.round) n.layout = clockInward(n.layout);
     if (!m.heartRate) {
       var used = [].concat.apply([], n.slotRows || []).concat(n.clockItem ? [n.clockItem] : []);
@@ -2923,7 +2960,7 @@
     if (n.battery === undefined) n.battery = d.battery;
     if (n.leadingZero === undefined) n.leadingZero = d.leadingZero;
     if (n.rainWarn === undefined) n.rainWarn = d.rainWarn;
-    ['rainBuzz', 'clockStatus', 'dndIcon', 'colonAccent', 'colonBlink'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
+    ['rainBuzz', 'clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'light'].forEach(function (k) { if (n[k] === undefined) n[k] = !!d[k]; });
     if (!Array.isArray(n.textLabels)) n.textLabels = [];
     if (n.calendarSource === undefined) n.calendarSource = d.calendarSource || 'auto';
     if (n.text === undefined) n.text = d.text || '';
@@ -3081,6 +3118,7 @@
     if (c.bg === 'custom') { bg = c.custom.bg; acc = c.custom.accent; fg = c.allAccent ? acc : c.custom.text; }
     else { bg = P.backgrounds[c.bg].hex; acc = accentNow(); fg = c.allAccent && c.mode !== 'none' ? acc : P.backgrounds[c.bg].text; }
     f.style.setProperty('--bg', bg); f.style.setProperty('--fg', fg); f.style.setProperty('--acc', acc);
+    bwFace(f, s.light);
     s = keep; rowPeek = keepPeek;
     return f;
   }

@@ -131,9 +131,17 @@ typedef struct {
 //   becomes a slot row with the day, badge and date (a 4th slot row empties).
 // Round: 8 rows centred on the circle, or (the extra row, a 9-letter layout) 9: the top and bottom
 // ones the short pieces of the circle above and below 7 full rows.
+// Pebble 2 Duo (144 x 168, black and white): 6 rows at the same pitch, without the time rows by default.
+#if defined(PBL_PLATFORM_FLINT)
+#define SLOTS      6
+#define BASE_SLOTS 6
+#define LAYOUT_DEFAULT "HTTLKH"
+#else
 #define SLOTS      PBL_IF_ROUND_ELSE(9, 8)   // the most there can be (buffers)
-#define SLOT_PITCH 28
+#define BASE_SLOTS 8                         // a face without the round's extra row
 #define LAYOUT_DEFAULT PBL_IF_ROUND_ELSE("HTTLZZKHH", "HTTLZZKH")   // round: the extra row, the battery in it
+#endif
+#define SLOT_PITCH 28
 // Only the Time 2 has a heart rate sensor (not the Round 2 or the Pebble 2 Duo).
 #if defined(PBL_PLATFORM_EMERY)
 #define HAS_HR 1

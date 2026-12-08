@@ -117,6 +117,16 @@ static void ua_change(AnimationProgress progress, void *ctx) {
     compute_cut();
     if (s_cut != was) apply_layout();
 }
+#if TT_DEV_STATE || TT_FIXTURE
+// Dev builds: the least free heap seen, logged when it drops (the Duo has 64 KB in all).
+static size_t s_heap_low = (size_t)-1;
+static void heap_watch(void *d) {
+    (void)d;
+    size_t f = heap_bytes_free();
+    if (f < s_heap_low) { s_heap_low = f; APP_LOG(APP_LOG_LEVEL_INFO, "heap low %u free, %u used", (unsigned)f, (unsigned)heap_bytes_used()); }
+    app_timer_register(250, heap_watch, NULL);
+}
+#endif
 static void init(void) {
     load_persist();
     theme_refresh();   // colours before the first draw
@@ -125,6 +135,9 @@ static void init(void) {
     window_set_window_handlers(s_window, (WindowHandlers) {
         .load = window_load, .unload = window_unload });
     window_stack_push(s_window, true);
+#if TT_DEV_STATE || TT_FIXTURE
+    heap_watch(NULL);
+#endif
 #if PBL_API_EXISTS(unobstructed_area_service_subscribe)
     unobstructed_area_service_subscribe((UnobstructedAreaHandlers){ .change = ua_change }, NULL);
     ua_change(0, NULL);   // already showing when the face opens

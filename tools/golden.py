@@ -5,7 +5,7 @@ Each version is built as the fixture build (src/c/dev.h TT_FIXTURE 1, src/c/fixt
 stands still at 10:08:30 in Tokyo on 2026-01-15 and every reading is made up, so a face draws the
 same pixels on every run. The faces come in through the settings page, as a person would set them.
 
-    tools/golden.sh ab [--base REV] [--plat emery|gabbro|both] [--only NAME,...]
+    tools/golden.sh ab [--base REV] [--plat emery|gabbro|flint|both|all] [--only NAME,...]
         build REV (default: HEAD) and the working tree, capture both, compare. The gate before a
         change lands: both sides run in the same session, so nothing outside the fixture (the
         phone's own clock and its summer time) can tell them apart.
@@ -38,7 +38,7 @@ REF = os.path.join(REPO, 'test', 'golden')
 ORIGINAL = os.path.join(REPO, 'temp', 'golden-original-preset.json')
 WATCH_TZ = 'Asia/Tokyo'   # the fixture clock's zone (fixture.c FIX_EPOCH)
 STATES = [1, 2, 3, 4, 5, 6, 8]   # the calendar states (glance.c dev_apply_state); 7 is the faces' own
-SIZES = {'emery': (200, 228), 'gabbro': (260, 260)}
+SIZES = {'emery': (200, 228), 'gabbro': (260, 260), 'flint': (144, 168)}
 
 
 def log(*a):
@@ -265,14 +265,17 @@ async def capture_set(sa, tree, out, only, states):
             # a face no capture uses first: the next one then always changes the display (the
             # emulator's own face can look just like the first one in the set)
             from store_faces import custom
-            await save_face(b, sa, dict(materialize(sa, None), colors=custom('#555555', '#FFFFFF', '#00FF00')), 'the starting face')
-            for name, f in face_set(sa):
+            await save_face(b, sa, dict(materialize(sa, None), colors=custom('#555555', '#FFFFFF', '#00FF00'), light=True), 'the starting face')   # light: black on white on the Duo
+            for k, (name, f) in enumerate(face_set(sa)):
                 if only and slug(name) not in only:
                     continue
+                face = materialize(sa, f)
+                if sa.PLAT == 'flint':   # black and white: faces that differ only in colour look alike, so
+                    face['light'] = k % 2 == 1   # dark and light take turns (every face changes the display)
                 mon = sa.Monitor()
                 try:
                     before = mon.grab(os.path.join(sa.FRAMES, 'golden.ppm')).tobytes()
-                    await save_face(b, sa, materialize(sa, f), name)
+                    await save_face(b, sa, face, name)
                     im = await settle(sa, mon, name, before)
                 finally:
                     mon.close()
@@ -354,7 +357,7 @@ def compare(a, b, diffs):
 
 
 def plats(arg):
-    return ['emery', 'gabbro'] if arg == 'both' else [arg]
+    return ['emery', 'gabbro'] if arg == 'both' else ['emery', 'gabbro', 'flint'] if arg == 'all' else [arg]
 
 
 def main():

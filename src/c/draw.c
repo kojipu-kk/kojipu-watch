@@ -152,6 +152,14 @@ void time_update_proc(Layer *layer, GContext *ctx) {
     const char *tb = s_time_buf[0] == ' ' ? s_time_buf + 1 : s_time_buf;
     int tw = mono_w(tb, dw, cw, gap);
     int x0 = (lb.size.w - (time_w + group_gap + secs_slot)) / 2;   // the left edge (8)
+#if defined(PBL_PLATFORM_FLINT)
+    // The Duo's 144 px hold the time alone: centred, no seconds, AM/PM or icon beside it.
+    {   // without the digit gaps (the glyphs' own sides keep them apart): clear of the frame
+        int nw = mono_w(tb, dw, cw, 0);
+        draw_mono(ctx, tb, big, (lb.size.w - nw) / 2, big_y, bh, dw, cw, 0, s_fg, colon_col());
+        return;
+    }
+#endif
     // One icon where the seconds would be, while none show: the first that applies of Bluetooth
     // lost, DND and charging. AM/PM stays below it.
     bool quiet = s_pzone == PZ_QUIET, st = (s_opts & OPT_CLOCK_ST) && (quiet || !secs_shown());
@@ -348,13 +356,14 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
         int d = (int)(rday - mday);
         if (d) {
             char ds[6]; snprintf(ds, sizeof(ds), d > 0 ? "+%d" : "%d", d);
-            draw_vcn(ctx, lb, ds, f, SZ_24, s_acc, ix + 4, 40, GTextAlignmentLeft);
+            if (ix + 4 + text_w(f, ds) <= lb.size.w)   // the Duo's narrow row: only the time
+                draw_vcn(ctx, lb, ds, f, SZ_24, s_acc, ix + 4, 40, GTextAlignmentLeft);
         }
         return;
     }
     // 12 h with the AM/PM option: AM/PM takes the place of the icon and the temperature.
     if (is_12h() && (s_opts & OPT_CITY_AMPM)) {
-        if (hour24 >= 0) draw_vcn(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
+        if (hour24 >= 0 && ix + text_w(s_font_wx, "PM") <= lb.size.w) draw_vcn(ctx, lb, hour24 >= 12 ? "PM" : "AM", s_font_wx, SZ_WX, s_acc, ix, 40, GTextAlignmentLeft);
         return;
     }
     // A long temperature (100°F, -10°F) would reach the icon: the temperature wins.
@@ -362,7 +371,7 @@ static void zrow_draw(Layer *layer, GContext *ctx, int k) {
     int iw = ic ? text_w(f, ic) : 0;
     if (ic && ix + iw + 2 <= lb.size.w - temp_w(r->temp))
         draw_vcn(ctx, lb, ic, f, SZ_24, s_fg, ix, iw + 4, GTextAlignmentLeft);
-    draw_temp(ctx, lb, r->temp);
+    if (ix + temp_w(r->temp) <= lb.size.w) draw_temp(ctx, lb, r->temp);   // the Duo: no room past the time
 }
 void z0_proc(Layer *l, GContext *c) { zrow_draw(l, c, 0); }
 void z1_proc(Layer *l, GContext *c) { zrow_draw(l, c, 1); }

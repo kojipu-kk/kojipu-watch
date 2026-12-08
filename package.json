@@ -14,7 +14,8 @@
     "enableMultiJS": true,
     "targetPlatforms": [
       "emery",
-      "gabbro"
+      "gabbro",
+      "flint"
     ],
     "watchapp": {
       "watchface": true

@@ -21,9 +21,9 @@ var SLOTS = 8;
 // at the top and bottom becoming rows (a face of 9 rows); only the Time 2 measures heart rate.
 // A model this version does not know is treated as the Time 2.
 var MODELS = {
-  emery: { name: 'emery', round: false, heartRate: true, color: true, maxSlots: 8 },
-  gabbro: { name: 'gabbro', round: true, heartRate: false, color: true, maxSlots: 9 },
-  flint: { name: 'flint', round: false, heartRate: false, color: false, maxSlots: 8 }
+  emery: { name: 'emery', round: false, heartRate: true, color: true, maxSlots: 8, w: 200, h: 228 },
+  gabbro: { name: 'gabbro', round: true, heartRate: false, color: true, maxSlots: 9, w: 260, h: 260 },
+  flint: { name: 'flint', round: false, heartRate: false, color: false, maxSlots: 6, w: 144, h: 168 }   // Pebble 2 Duo: black and white
 };
 function model(platform) { return has(MODELS, platform) ? MODELS[platform] : MODELS.emery; }
 var HR_ITEMS = ['heartRate', 'heartRateAvg', 'heartRateRange'];
@@ -89,6 +89,7 @@ var OPTION_DEFAULTS = {
   leadingZero: true,                    // 09:05 (on) or 9:05, in 12 h and 24 h
   colonAccent: true,                    // the times' colon in the accent (Main Clock, time rows): reads well on every background
   colonBlink: false,                    // every time's colon blinks while the seconds show
+  light: false,                         // the Pebble 2 Duo (black and white): black on white instead of white on black
   textLabels: [],                       // items shown with letters instead of their icon: heartRate, steps, rain, sun
   notifCount: true,                     // the notifications row shows the count
   statusHide: [],                       // status icons switched off: bluetooth, dnd, charging
@@ -154,7 +155,7 @@ function withDefaults(s) {
   if (o.statusHide === undefined) o.statusHide = [];
   if (o.refresh === undefined) o.refresh = {};
   if (o.refresh && typeof o.refresh === 'object' && !isArray(o.refresh)) Object.keys(OPTION_DEFAULTS.refresh).forEach(function (k) { if (o.refresh[k] === undefined) o.refresh[k] = OPTION_DEFAULTS.refresh[k]; });
-  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
+  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'light', 'calendarSource', 'text', 'notifCount'].forEach(function (k) { if (o[k] === undefined) o[k] = OPTION_DEFAULTS[k]; });
   if (o.textLabels === undefined) o.textLabels = [];
   ['rainWarn', 'rainBuzz', 'clockItem', 'zoneItems', 'placeItems', 'countdown', 'stepsGoal', 'lowPower', 'aqi', 'weatherHere', 'weatherItems'].forEach(function (k) { if (o[k] === undefined) o[k] = clone(OPTION_DEFAULTS[k]); });
   ['zoneItems', 'placeItems'].forEach(function (k) {   // fewer places than numbers: the rest from the defaults
@@ -285,7 +286,7 @@ function validate(s, tzRules, icons) {
   oneOf(s.timeAlign, CHOICES.timeAlign, 'timeAlign');
   oneOf(s.battery, CHOICES.battery, 'battery');
   if (typeof s.leadingZero !== 'boolean') err('leadingZero: on or off');
-  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'notifCount'].forEach(function (k) { if (typeof s[k] !== 'boolean') err(k + ': on or off'); });
+  ['clockStatus', 'dndIcon', 'colonAccent', 'colonBlink', 'light', 'notifCount'].forEach(function (k) { if (typeof s[k] !== 'boolean') err(k + ': on or off'); });
   if (!isArray(s.statusHide) || !s.statusHide.every(function (k, i) { return STATUS_ICONS.indexOf(k) >= 0 && s.statusHide.indexOf(k) === i; }))
     err('statusHide: some of ' + STATUS_ICONS.join(', '));
   var rf = s.refresh;
@@ -337,7 +338,7 @@ function normalize(s) {
     glance: { on: s.glance.on, minutes: s.glance.minutes, scroll: s.glance.scroll, battery: s.glance.battery,
               heartRate: s.glance.heartRate, buzz: s.glance.buzz },
     lowPower: s.lowPower, calendarBuzz: s.calendarBuzz, meetingLead: s.meetingLead, cityRows: s.cityRows, timeAlign: s.timeAlign, battery: s.battery,
-    leadingZero: s.leadingZero, clockStatus: s.clockStatus, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
+    leadingZero: s.leadingZero, clockStatus: s.clockStatus, dndIcon: s.dndIcon, colonAccent: s.colonAccent, colonBlink: s.colonBlink, light: s.light, textLabels: s.textLabels.slice(), notifCount: s.notifCount, statusHide: s.statusHide.slice(),
     refresh: { weather: s.refresh.weather, calendar: s.refresh.calendar, heartRate: s.refresh.heartRate, health: s.refresh.health }, calendarSource: s.calendarSource, text: s.text,
     zoneItems: clone(s.zoneItems), placeItems: clone(s.placeItems), countdown: s.countdown.utc ? { label: s.countdown.label, at: s.countdown.at, utc: s.countdown.utc } : { label: s.countdown.label, at: s.countdown.at }, stepsGoal: s.stepsGoal, aqi: s.aqi, rainWarn: s.rainWarn, rainBuzz: s.rainBuzz, clockItem: s.clockItem,
     weatherHere: { happyClear: s.weatherHere.happyClear }, weatherItems: { happyClear: s.weatherItems.happyClear },
@@ -387,19 +388,30 @@ function baseFor(w, m) {
 // items on a watch without the sensor take the first free item of NO_HR_ITEMS (or go).
 function forModel(w, m) {
   var o = clone(w), l = String(o.layout || '');
-  if (l.length > m.maxSlots) {
-    var i = l.length - 1;
-    while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+  // One row too many (a round face's 9th): the last row that is not the Main Clock goes. More
+  // (the Duo's 6): empty rows first, then time rows, place weather, the text and notification
+  // rows, weather here, the meeting, and slot rows last, each from the bottom.
+  var drop = function (i) {
     var c = l[i], k = count(l.slice(0, i), c);
     if (c === 'Z') o.timeRows.splice(k, 1);
     if (c === 'W') o.weatherRows.splice(k, 1);
     if (c === 'H') o.slotRows.splice(k, 1);
-    o.layout = l.slice(0, i) + l.slice(i + 1);
+    l = l.slice(0, i) + l.slice(i + 1);
+  };
+  if (l.length === m.maxSlots + 1) {
+    var i = l.length - 1;
+    while (i >= 0 && (l[i] === 'T' || l[i] === 'M')) i--;
+    drop(i);
   }
+  'EZWXNLKH'.split('').forEach(function (c) { while (l.length > m.maxSlots && l.lastIndexOf(c) >= 0) drop(l.lastIndexOf(c)); });
+  o.layout = l;
   // The big Main Clock is wider than the round watch's top and bottom rows: it swaps with its
   // neighbour (no row passes another of its kind, so each keeps its contents).
   if (m.round && o.layout.slice(0, 2) === 'TT') o.layout = o.layout[2] + 'TT' + o.layout.slice(3);
   if (m.round && o.layout.slice(-2) === 'TT') o.layout = o.layout.slice(0, -3) + 'TT' + o.layout[o.layout.length - 3];
+  // Black and white: the background is black or white (the Light switch); the watch draws
+  // everything else in the other one.
+  if (m.color === false) o.colors = { bg: o.light ? 'white' : 'black', accent: 'red', mode: 'none' };
   if (!m.heartRate) {
     var used = [].concat.apply([], o.slotRows).concat(o.clockItem ? [o.clockItem] : []);
     var swap = function (x) {

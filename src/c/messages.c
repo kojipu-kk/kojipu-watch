@@ -154,7 +154,7 @@ void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
     const char *lv;
     if ((tp = dict_find(iter, MESSAGE_KEY_LAYOUT)) && tp->type == TUPLE_CSTRING &&
-        (tp->length == 9 || tp->length == SLOTS + 1) && (lv = (const char *)tp->value) && lv[tp->length - 1] == '\0' && layout_ok(lv) &&
+        (tp->length == BASE_SLOTS + 1 || tp->length == SLOTS + 1) && (lv = (const char *)tp->value) && lv[tp->length - 1] == '\0' && layout_ok(lv) &&
         pset_str(PK_LAYOUT, s_layout, sizeof(s_layout), lv) && s_time_layer)
         apply_layout();
     health_timer_set();   // after the rows and the layout: the health items on the face now
