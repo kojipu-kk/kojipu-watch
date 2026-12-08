@@ -1,5 +1,5 @@
 /**
- * Kojipu Watch — Pebble Time 2 (emery) watchface  ·  v2.3.0
+ * Kojipu Watch — Pebble Time 2 (emery) watchface  ·  v2.3.1
  *
  * Inverted vintage-Casio "module" look: black bg, white text, red accents,
  * rounded 1px border + white 1px section dividers. All text is the TT pixel font
