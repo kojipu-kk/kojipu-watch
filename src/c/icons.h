@@ -35,6 +35,12 @@
 #define ICON_FACE_NEUTRAL_SMALL "\xEE\x80\x95"   // U+E015
 #define ICON_FACE_SAD_SMALL   "\xEE\x80\x96"   // U+E016
 #define ICON_ICY_RAIN         "\xEE\x80\x97"   // U+E017
+#define ICON_NOTE             "\xEE\x80\x98"   // U+E018
+#define ICON_PLAY             "\xEE\x80\x99"   // U+E019
+#define ICON_PAUSE            "\xEE\x80\x9A"   // U+E01A
+#define ICON_STOP             "\xEE\x80\x9B"   // U+E01B
+#define ICON_PREV             "\xEE\x80\x9C"   // U+E01C
+#define ICON_NEXT             "\xEE\x80\x9D"   // U+E01D
 // big set
 #define ICON_BLUETOOTH        "\xEE\x84\x80"   // U+E100
 #define ICON_CHARGING         "\xEE\x84\x81"   // U+E101
