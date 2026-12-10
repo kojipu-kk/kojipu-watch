@@ -273,14 +273,14 @@ static void rain_draw(GContext *ctx, GRect lb) {
     draw_temp_col(ctx, lb, s_temp_val, acc, s_bg);
 }
 // Weather here: icon, condition, temperature (no code: it is always where the phone is).
-// While a Glance scrolls texts, the day takes the condition's place: "LOW: 14° HIGH: 20°
+// While a Glance scrolls texts, the day takes the condition's place: "HIGH: 20° LOW: 14°
 // RAIN: 30%", what is known of it (the condition when nothing is).
 bool s_wx_day_text = false;
 static const char *wx_day_text(void) {
     static char s[64];
     int n = 0, d = s_wx_day < 0 ? -1 : local_day(time(NULL)) - s_wx_day;
     s[0] = 0;
-    if (d >= 0 && d <= 1 && s_whi[d] > NO_TEMP && s_wlo[d] > NO_TEMP) n = snprintf(s, sizeof(s), "LOW: %d° HIGH: %d°", s_wlo[d], s_whi[d]);
+    if (d >= 0 && d <= 1 && s_whi[d] > NO_TEMP && s_wlo[d] > NO_TEMP) n = snprintf(s, sizeof(s), "HIGH: %d° LOW: %d°", s_whi[d], s_wlo[d]);
     if (s_rain >= 0 && time(NULL) < s_rain_until) snprintf(s + n, sizeof(s) - n, "%sRAIN: %d%%", n ? " " : "", s_rain);
     return s[0] ? s : s_cond_buf;
 }
