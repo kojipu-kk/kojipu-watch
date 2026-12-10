@@ -198,7 +198,7 @@ Every glyph and icon is a pixel grid in `fonts/`. To change one, start the glyph
 python3 tools/glyph-editor.py
 ```
 
-and open http://127.0.0.1:8642/ .
+and open http://127.0.0.1:7642/ .
 
 <p align="center"><img src="docs/images/glyph-editor.png" width="900" alt="The glyph editor: the font map, a glyph's pixel grid and its previews"></p>
  Pick a size or the icons, click a glyph in the font map

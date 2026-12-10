@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Kojipu Watchface glyph editor: a local web page for drawing the font's glyphs and icons.
 
-    python3 tools/glyph-editor.py [--port 8642]
+    python3 tools/glyph-editor.py [--port 7642]
 
-then open http://127.0.0.1:8642/ . Python's standard library only; the page is
+then open http://127.0.0.1:7642/ . Python's standard library only; the page is
 tools/glyph-editor.html. It edits the pixel sources in place:
 
     fonts/tt-<size>.txt   the text glyphs (one block per glyph)
@@ -361,7 +361,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser(description="Kojipu Watchface glyph editor (local web page)")
-    ap.add_argument("--port", type=int, default=8642)
+    ap.add_argument("--port", type=int, default=7642)
     a = ap.parse_args()
     state()                                  # fail now, not in the page, if a source does not read
     Handler.hosts = (f"127.0.0.1:{a.port}", f"localhost:{a.port}")
